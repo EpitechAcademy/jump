@@ -114,10 +114,7 @@ describe('buildParcours', () => {
         slug: 'pacman',
         label: 'Pacman IA',
         xp: 200,
-        next: {
-          action: 'continue',
-          activity: expect.objectContaining({ slug: 'pacman' }),
-        },
+        next: 'continue',
       },
     ]);
     expect(club.activities).toEqual([
@@ -125,10 +122,7 @@ describe('buildParcours', () => {
         slug: 'robob',
         label: 'robob',
         xp: null,
-        next: {
-          action: 'start',
-          activity: expect.objectContaining({ slug: 'robob' }),
-        },
+        next: 'start',
       },
     ]);
   });

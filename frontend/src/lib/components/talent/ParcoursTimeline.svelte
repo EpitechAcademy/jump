@@ -1,13 +1,13 @@
 <script lang="ts">
   import { Card } from '#lib/components/ui/card/index.ts';
   import CardAction from '#lib/components/talent/CardAction.svelte';
-  import SubjectVisual from '#lib/components/talent/SubjectVisual.svelte';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Star from '@lucide/svelte/icons/star';
   import { UNCATEGORISED_FILL } from '#lib/design/color.ts';
   import type {
     Parcours,
     ParcoursActivity,
-    ParcoursActivityNext,
+    ParcoursActivityAction,
     ParcoursEvent,
   } from '#lib/domain/talentParcours.ts';
   import { cn } from '#lib/utils.ts';
@@ -18,11 +18,11 @@
   // activities done there. What is running or coming is marked where it falls
   // (« En ce moment », « À venir »), as the mockup's fiche does, not set apart.
   //
-  // An activity is drawn by what it is to the talent. Finished, it is a memory:
-  // one compact line with the XP it earned. Still to walk, it is an
-  // invitation: its cover, its line, how far along, and the way in. That is
-  // where every activity offered to the talent can be opened, so it has to
-  // make one want to.
+  // Every activity is one compact line with the XP it earned, as the mockup
+  // draws it. One still to walk is also the way back in: its name carries an
+  // arrow and opens it. Only that: the PO wants this page to be the talent's
+  // Jump CV, light and on one page, and an activity's cover and pitch here
+  // mixed a second goal into it (#551, after #445 drew them as cards).
   //
   // A journey that has not begun says so, and points to the event the campus
   // puts forward when there is one: the home's hero already invites, so this
@@ -46,80 +46,56 @@
 
   const fr = (n: number) => n.toLocaleString('fr-FR');
   const signed = (n: number) => (n > 0 ? `+${fr(n)}` : fr(n));
-  const actionLabel = (next: ParcoursActivityNext) =>
-    next.action === 'start' ? 'Commencer' : 'Continuer';
-  // How far along, in the words the old list used: steps when the activity
-  // counts them, else whether it was opened at all.
-  function progressOf({ activity }: ParcoursActivityNext): string {
-    if (activity.totalSteps > 0)
-      return `${activity.solvedSteps} / ${activity.totalSteps} étapes validées`;
-    return activity.startedAt ? 'Commencée' : 'Pas encore commencée';
+  const actionLabel = (next: ParcoursActivityAction) =>
+    next === 'start' ? 'Commencer' : 'Continuer';
+  // A name cut before its last word, so the arrow after it can hold on to it.
+  function splitLastWord(label: string): { head: string; last: string } {
+    const cut = label.lastIndexOf(' ') + 1;
+    return { head: label.slice(0, cut), last: label.slice(cut) };
   }
 </script>
 
-{#snippet memory(activity: ParcoursActivity)}
+{#snippet activityLine(activity: ParcoursActivity)}
   <li
     class="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-muted/60 px-3 py-1.5"
   >
-    <span class="min-w-0 text-sm text-foreground">{activity.label}</span>
+    {#if activity.next}
+      {@const name = splitLastWord(activity.label)}
+      <!-- A form and not a link: entering mints a ticket, and the new tab
+           keeps this one alive for the XP. The whole name is the target. -->
+      <form
+        method="POST"
+        action={`/activites/${activity.slug}`}
+        target="_blank"
+        class="min-w-0"
+      >
+        <button
+          type="submit"
+          class="group/open -my-1.5 flex min-h-11 cursor-pointer items-center text-left text-sm text-foreground"
+        >
+          <!-- The arrow rides on the name's last word, which never breaks
+               from it: a name that wraps keeps it beside its end. -->
+          <span>
+            <span class="sr-only">{`${actionLabel(activity.next)} `}</span><span
+              class="group-hover/open:underline">{name.head}</span
+            ><span class="whitespace-nowrap"
+              ><span class="group-hover/open:underline">{name.last}</span
+              >&nbsp;<ArrowRight
+                class="inline size-3.5 align-[-0.1em] text-primary transition-ui group-hover/open:translate-x-0.5"
+                aria-hidden="true"
+              /></span
+            ><span class="sr-only"> (nouvel onglet)</span>
+          </span>
+        </button>
+      </form>
+    {:else}
+      <span class="min-w-0 text-sm text-foreground">{activity.label}</span>
+    {/if}
     {#if activity.xp !== null}
       <span class="shrink-0 text-sm font-bold text-success">
         {signed(activity.xp)} XP
       </span>
     {/if}
-  </li>
-{/snippet}
-
-{#snippet invitationCard(
-  activity: ParcoursActivity,
-  next: ParcoursActivityNext,
-  color: string | null,
-)}
-  <li
-    class="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 @md:flex-row @md:items-start @md:gap-4"
-  >
-    <!-- Stacked in a narrow box, beside the words once the list has room
-         (`@md`, the list's own width), as the hero's choice tiles are: the
-         visual keeps the width its name needs. The list's width and not the
-         screen's: drawn in a box narrower than the page, a screen breakpoint
-         put the visual beside words squeezed narrower than their button
-         (#551). -->
-    <div class="@md:w-40 @md:shrink-0">
-      <SubjectVisual
-        activity={next.activity}
-        categoryColor={color}
-        layout="tile"
-      />
-    </div>
-    <div class="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-      <span class="text-sm font-semibold text-foreground">
-        {activity.label}
-      </span>
-      {#if next.activity.cover.tagline}
-        <span class="line-clamp-2 text-sm text-muted-foreground">
-          {next.activity.cover.tagline}
-        </span>
-      {/if}
-      <span class="text-xs font-semibold text-muted-foreground">
-        {progressOf(next)}{#if activity.xp !== null}{' · '}<span
-            class="text-success">{signed(activity.xp)} XP</span
-          >{/if}
-      </span>
-      <!-- A form and not a link: entering mints a ticket, and the new tab
-           keeps this one alive for the XP. -->
-      <form
-        method="POST"
-        action={`/activites/${activity.slug}`}
-        target="_blank"
-        class="mt-1"
-      >
-        <CardAction submit>
-          {actionLabel(next)}<span class="sr-only">
-            {activity.label} (nouvel onglet)</span
-          >
-        </CardAction>
-      </form>
-    </div>
   </li>
 {/snippet}
 
@@ -170,13 +146,9 @@
           </div>
 
           {#if step.activities.length > 0}
-            <ul class="@container flex flex-col gap-2">
+            <ul class="flex flex-col gap-1">
               {#each step.activities as activity (activity.slug)}
-                {#if activity.next}
-                  {@render invitationCard(activity, activity.next, step.color)}
-                {:else}
-                  {@render memory(activity)}
-                {/if}
+                {@render activityLine(activity)}
               {/each}
             </ul>
           {/if}
