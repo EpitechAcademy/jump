@@ -1924,7 +1924,7 @@ export const ADMIN_API_OPERATIONS = {
         .max(BADGE_CONDITION_MAX)
         .optional()
         .describe(
-          'What earns it, in French: what the talent\'s duck says of it when no line of its own is written (write_mascot_line). Say what the rule counts, e.g. "A participé à 5 Coding Clubs". Required to create one.',
+          'Exactly what earns it, in French, as a talent reads it: the act, the number and where, e.g. "Venir à 5 Coding Clubs", never a hint ("Être un habitué"). The duck says it when the badge has no line for its state (write_mascot_line), earned or still to earn, so it is the rule, not a sentence about its holder. Required to create one.',
         ),
       group: z
         .enum(BADGE_GROUP_KEYS as [string, ...string[]])
@@ -2106,7 +2106,7 @@ export const ADMIN_API_OPERATIONS = {
         .nullable()
         .optional()
         .describe(
-          `${handleDescribe('badgeKey')} The badge a line of badgeEarned or badgeToEarn explains, when a talent clicks it: required for those two moments, null for any other, never changed after.`,
+          `${handleDescribe('badgeKey')} The badge a line of badgeEarned or badgeToEarn explains, when a talent clicks it: required for those two moments, null for any other, never changed after. A badgeToEarn line says exactly what earns it, as its condition does (the act, the number, where): a talent reads it to know what to do, and "encore quelques…" tells them nothing.`,
         ),
       text: z
         .string()

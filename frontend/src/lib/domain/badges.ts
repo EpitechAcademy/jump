@@ -207,7 +207,7 @@ export function badgeStickerSvg(art: string): string {
 /** Ceiling on a label: the badge's name under it, not a sentence. */
 export const BADGE_LABEL_MAX = 40;
 
-/** Ceiling on a condition: one line under a badge still to earn. */
+/** Ceiling on a condition: one sentence the duck says. */
 export const BADGE_CONDITION_MAX = 120;
 
 /** Ceiling on a key: it spells a label, so it gets the label's. */

@@ -54,8 +54,12 @@ type BadgeSpec = {
   readonly domains?: readonly string[];
   /** Count only the anchor's calendar year. */
   readonly thisYear?: boolean;
-  /** Count only the most recent seeded camp that is over. */
-  readonly lastCamp?: boolean;
+  /**
+   * Count only the next seeded camp, whose name `{camp}` prints: a badge on
+   * one event is written before it, as the issue's « a fait le Halloween
+   * Camp » would be, so that it is still there to earn.
+   */
+  readonly nextCamp?: boolean;
   /** Archived once awarded: those who earned it keep it. */
   readonly retired?: boolean;
 };
@@ -64,7 +68,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'millesime',
     label: 'Vignette {yy}',
-    condition: 'Venu·e au moins une fois en {yyyy}',
+    condition: 'Venir à un événement Epitech en {yyyy}',
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
@@ -73,7 +77,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'finisher-seconde',
     label: 'Finisher 2nde',
-    condition: 'A terminé le stage de Seconde',
+    condition: 'Venir au stage de Seconde',
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
@@ -82,7 +86,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'revenant',
     label: 'Revenant',
-    condition: 'A participé au Back to Epitech',
+    condition: 'Venir au Back to Epitech',
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
@@ -91,7 +95,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'addict',
     label: 'Addict',
-    condition: 'A participé à 5 Coding Clubs',
+    condition: 'Venir à 5 Coding Clubs',
     group: 'parcours',
     counter: 'attended',
     threshold: 5,
@@ -100,16 +104,16 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'campeur',
     label: 'Campeur',
-    condition: 'A fait le dernier camp des vacances',
+    condition: 'Venir au {camp}',
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
-    lastCamp: true,
+    nextCamp: true,
   },
   {
     key: 'inscrit-fidele',
     label: 'Fidèle',
-    condition: 'Inscrit·e à 3 événements',
+    condition: "S'inscrire à 3 événements",
     group: 'parcours',
     counter: 'enrolments',
     threshold: 3,
@@ -117,7 +121,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'premiers-pas',
     label: 'Premiers Pas',
-    condition: 'A finalisé sa première activité',
+    condition: 'Terminer une activité',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -125,7 +129,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'high-five',
     label: 'High Five',
-    condition: 'A finalisé 5 activités',
+    condition: 'Terminer 5 activités',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 5,
@@ -133,7 +137,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'dix-sur-dix',
     label: 'Dix sur Dix',
-    condition: 'A finalisé 10 activités',
+    condition: 'Terminer 10 activités',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 10,
@@ -141,7 +145,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'cyberpunk',
     label: 'CyberPunk',
-    condition: 'A finalisé une activité Cyber',
+    condition: 'Terminer une activité Cyber',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -150,7 +154,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'cerveau-bionique',
     label: 'Cerveau Bionique',
-    condition: 'A finalisé une activité IA',
+    condition: 'Terminer une activité IA',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -159,7 +163,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'mecano',
     label: 'Mécano',
-    condition: 'A finalisé une activité Robotique',
+    condition: 'Terminer une activité Robotique',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -169,7 +173,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'hello-world',
     label: 'Hello World',
-    condition: 'A finalisé une activité Algorithmie',
+    condition: 'Terminer une activité Algorithmie',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -178,7 +182,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'insert-coin',
     label: 'Insert Coin',
-    condition: 'A finalisé une activité Game Dev',
+    condition: 'Terminer une activité Game Dev',
     group: 'succes',
     counter: 'finishedActivities',
     threshold: 1,
@@ -187,7 +191,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'champion',
     label: 'Champion',
-    condition: 'Premier·e au jeu du jour',
+    condition: 'Finir 1er·e au jeu du jour',
     group: 'succes',
     counter: 'dailyFirstPlaces',
     threshold: 1,
@@ -195,7 +199,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'mille-xp',
     label: 'Mille Pattes',
-    condition: 'A gagné 1 000 XP',
+    condition: 'Gagner 1 000 XP',
     group: 'succes',
     counter: 'xp',
     threshold: 1000,
@@ -203,7 +207,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'coin-coin',
     label: 'Coin Coin',
-    condition: 'A parlé au canard',
+    condition: "Répondre au questionnaire d'un événement avec ton canard",
     group: 'wtf',
     counter: 'questionnaires',
     threshold: 1,
@@ -211,7 +215,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'en-feu',
     label: 'En Feu',
-    condition: 'Connecté·e 5 jours d’affilée',
+    condition: 'Ouvrir Jump 5 jours d’affilée',
     group: 'wtf',
     counter: 'signInStreak',
     threshold: 5,
@@ -219,7 +223,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'inarretable',
     label: 'Inarrêtable',
-    condition: 'Connecté·e 10 jours d’affilée',
+    condition: 'Ouvrir Jump 10 jours d’affilée',
     group: 'wtf',
     counter: 'signInStreak',
     threshold: 10,
@@ -227,7 +231,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'legende',
     label: 'Légende',
-    condition: 'Connecté·e 30 jours d’affilée',
+    condition: 'Ouvrir Jump 30 jours d’affilée',
     group: 'wtf',
     counter: 'signInStreak',
     threshold: 30,
@@ -235,7 +239,7 @@ export const BADGES: readonly BadgeSpec[] = [
   {
     key: 'pionnier',
     label: 'Pionnier',
-    condition: 'Était là quand les badges sont arrivés',
+    condition: 'Être là quand les badges sont arrivés',
     group: 'wtf',
     counter: 'xp',
     threshold: 1,
@@ -255,17 +259,21 @@ export async function seedBadges(
   clock: Clock,
 ): Promise<{ badges: number; awards: number }> {
   const year = clock.dateKey(clock.today).slice(0, 4);
-  const withYear = (text: string) =>
-    text.replaceAll('{yyyy}', year).replaceAll('{yy}', year.slice(2));
-  const lastCamp = await prisma.event.findFirst({
+  const nextCamp = await prisma.event.findFirst({
     where: {
       id: { startsWith: SEED_ID_PREFIX },
       categoryKey: EVENT_CATEGORY.CAMP,
-      date: { lt: clock.today },
+      date: { gt: clock.today },
+      publicName: { not: null },
     },
-    orderBy: { date: 'desc' },
-    select: { id: true },
+    orderBy: { date: 'asc' },
+    select: { id: true, publicName: true },
   });
+  const filled = (text: string) =>
+    text
+      .replaceAll('{yyyy}', year)
+      .replaceAll('{yy}', year.slice(2))
+      .replaceAll('{camp}', nextCamp?.publicName ?? '');
 
   let badges = 0;
   for (const [index, badge] of BADGES.entries()) {
@@ -275,18 +283,18 @@ export async function seedBadges(
         `Le badge « ${badge.key} » n'a pas de dessin dans badgeArt.ts.`,
       );
     }
-    if (badge.lastCamp && !lastCamp) {
+    if (badge.nextCamp && !nextCamp) {
       throw new Error(
-        `Le badge « ${badge.key} » vise le dernier camp terminé, et la génération n'en a écrit aucun.`,
+        `Le badge « ${badge.key} » vise le prochain camp, et la génération n'en a écrit aucun à venir.`,
       );
     }
     await prisma.badge_Definition.create({
       data: {
         key: badge.key,
-        label: withYear(badge.label),
-        condition: withYear(badge.condition),
+        label: filled(badge.label),
+        condition: filled(badge.condition),
         groupKey: badge.group,
-        art: withYear(art),
+        art: filled(art),
         counterKey: badge.counter,
         threshold: badge.threshold,
         periodFrom: badge.thisYear ? dateKeyToDbDate(`${year}-01-01`) : null,
@@ -297,7 +305,7 @@ export async function seedBadges(
         createdAt: new Date(clock.today.getTime() + index * 1000),
         updatedAt: clock.today,
         events: {
-          create: badge.lastCamp && lastCamp ? [{ eventId: lastCamp.id }] : [],
+          create: badge.nextCamp && nextCamp ? [{ eventId: nextCamp.id }] : [],
         },
         categories: {
           create: (badge.categories ?? []).map((categoryKey) => ({

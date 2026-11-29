@@ -202,7 +202,7 @@ describe('badges (integration)', () => {
     const body = {
       badgeKey,
       label: `Addict ${stamp}`,
-      condition: 'A participé à 2 Coding Clubs',
+      condition: 'Venir à 2 Coding Clubs',
       ...look,
       counter: 'attended',
       threshold: 2,
@@ -389,7 +389,7 @@ describe('badges (integration)', () => {
     const draft = {
       badgeKey,
       label: `Brouillon ${stamp}`,
-      condition: 'A participé à 2 Coding Clubs',
+      condition: 'Venir à 2 Coding Clubs',
       group: 'succes',
       art: DISC,
       counter: 'attended',

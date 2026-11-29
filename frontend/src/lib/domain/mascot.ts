@@ -205,7 +205,7 @@ export const MASCOT_MOMENTS = {
   badgeToEarn: {
     label: 'Badge à obtenir',
     description:
-      "Le talent clique sur un badge qu'il n'a pas encore, dans sa collection : le canard lui dit ce qui le débloque, comme une invitation, jamais un reproche. Chaque phrase est celle d'un badge ; sans phrase, le canard dit la condition du badge.",
+      "Le talent clique sur un badge qu'il n'a pas encore, dans sa collection : le canard lui dit exactement ce qui le débloque, l'acte et le nombre (« Viens à 5 Coding Clubs »), comme une invitation, jamais un reproche. Chaque phrase est celle d'un badge ; sans phrase, le canard dit la condition du badge.",
     tokens: ['prenom', 'canard', 'badge'],
     mood: 'calm',
   },

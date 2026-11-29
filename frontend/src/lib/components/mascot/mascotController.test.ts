@@ -489,7 +489,7 @@ describe('MascotController, asked about a badge', () => {
     key: 'addict',
     moment: 'badgeEarned',
     lines: ['Accro depuis {date}, {prenom} !', 'Cinq clubs !'],
-    condition: 'A participé à 5 Coding Clubs',
+    condition: 'Venir à 5 Coding Clubs',
     tokens: { badge: 'Addict', date: 'mars 2026' },
   } as const;
 
@@ -524,7 +524,7 @@ describe('MascotController, asked about a badge', () => {
     const mascot = sleepy(false);
     mascot.explain({ ...addict, moment: 'badgeToEarn', lines: [] });
     expect(mascot.bubble).toMatchObject({
-      text: 'A participé à 5 Coding Clubs',
+      text: 'Venir à 5 Coding Clubs',
       mood: 'calm',
     });
   });
