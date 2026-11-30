@@ -6,6 +6,8 @@
  * is over; a talent's own act awards on the spot (a game finished first, a run
  * of days) and the sweep awards the rest; an award outlives the counter going
  * back down and the badge being archived, and an archived badge reaches nobody.
+ * Its dry run and `config_badges` name what a rule's filters keep, so a filter
+ * wider than the condition shows before an award nobody takes back.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -65,9 +67,11 @@ describe('badges (integration)', () => {
   let campusId = '';
   const categoryKey = `bdg-club-${stamp}`;
   const eventIds: Record<
-    'march' | 'april' | 'nocategory' | 'upcoming',
+    'march' | 'april' | 'nocategory' | 'upcoming' | 'twin',
     string
-  > = { march: '', april: '', nocategory: '', upcoming: '' };
+  > = { march: '', april: '', nocategory: '', upcoming: '', twin: '' };
+  const domainKey = `bdg-domain-${stamp}`;
+  const instanceSlug = `bdg-instance-${stamp}`;
   const talent = { regular: '', once: '', runner: '', player: '' };
   const badgeKeys: string[] = [];
   const publicationGame = `bdg-game-${stamp}`;
@@ -118,11 +122,12 @@ describe('badges (integration)', () => {
     const event = async (
       day: string,
       category: string | null,
+      titre = `Badges ${day} ${stamp}`,
     ): Promise<string> =>
       (
         await prisma.event.create({
           data: {
-            titre: `Badges ${day} ${stamp}`,
+            titre,
             date: at(day),
             campusId,
             categoryKey: category,
@@ -135,6 +140,31 @@ describe('badges (integration)', () => {
     eventIds.april = await event('2026-04-01', categoryKey);
     eventIds.nocategory = await event('2026-03-11', null);
     eventIds.upcoming = await event('2099-06-03', categoryKey);
+    // Another edition under the march event's name, which nobody came to: a
+    // rule's coverage counts it under that one name.
+    eventIds.twin = await event(
+      '2026-05-06',
+      categoryKey,
+      `Badges 2026-03-04 ${stamp}`,
+    );
+
+    const instance = await prisma.workshop_Instance.create({
+      data: { slug: instanceSlug, baseUrl: 'https://ctf.example.test' },
+    });
+    await prisma.workshop_Domain.create({
+      data: { key: domainKey, label: `Domaine ${stamp}` },
+    });
+    const activity = (slug: string, label: string, domain: boolean) =>
+      prisma.workshop_Activity.create({
+        data: {
+          slug: `${slug}-${stamp}`,
+          instanceId: instance.id,
+          label,
+          ...(domain ? { domains: { create: { domainKey } } } : {}),
+        },
+      });
+    await activity('bdg-cyber', `Cyber ${stamp}`, true);
+    await activity('bdg-other', `Autre ${stamp}`, false);
 
     for (const key of Object.keys(talent) as (keyof typeof talent)[]) {
       talent[key] = (
@@ -178,6 +208,13 @@ describe('badges (integration)', () => {
       await prisma.xpGrant.deleteMany({
         where: { talentId: { in: Object.values(talent) } },
       });
+      await prisma.workshop_Activity.deleteMany({
+        where: { instance: { slug: instanceSlug } },
+      });
+      await prisma.workshop_Instance.deleteMany({
+        where: { slug: instanceSlug },
+      });
+      await prisma.workshop_Domain.deleteMany({ where: { key: domainKey } });
       await prisma.participation.deleteMany({ where: { campusId } });
       await prisma.event.deleteMany({ where: { campusId } });
       await prisma.eventConfig_Category.deleteMany({
@@ -214,11 +251,25 @@ describe('badges (integration)', () => {
     expect(dryRun.payload.applied).toBe(false);
     const plan = dryRun.payload.plan as {
       newHolders: { value: number; definition: string };
+      covers: { value: unknown; definition: string };
     };
     // The regular came to both club events; the other came to one, and is
     // enrolled on a club that has not happened yet.
     expect(plan.newHolders.value).toBe(1);
     expect(plan.newHolders.definition).toContain('datés de ce jour');
+    // What the category keeps, by name, the event to come included: two
+    // editions under one name first, never the event without the category.
+    const covers = {
+      total: 4,
+      names: [
+        { name: `Badges 2026-03-04 ${stamp}`, count: 2 },
+        { name: `Badges 2026-04-01 ${stamp}`, count: 1 },
+        { name: `Badges 2099-06-03 ${stamp}`, count: 1 },
+      ],
+      truncated: false,
+    };
+    expect(plan.covers.value).toEqual(covers);
+    expect(plan.covers.definition).toContain('une fois terminés');
     expect(
       await prisma.badge_Definition.count({ where: { key: badgeKey } }),
     ).toBe(0);
@@ -246,7 +297,10 @@ describe('badges (integration)', () => {
       (b) => b.badgeKey === badgeKey,
     )!;
     expect(listed).not.toHaveProperty('art');
-    const [read] = (await getBadges({ badgeKey })).badges.value;
+    expect(await getBadges()).not.toHaveProperty('covers');
+    const one = await getBadges({ badgeKey });
+    expect(one.covers?.value).toEqual(covers);
+    const [read] = one.badges.value;
     expect(read).toMatchObject({
       art: DISC,
       counter: 'attended',
@@ -262,6 +316,35 @@ describe('badges (integration)', () => {
       (echoed.payload.plan as { newHolders: { value: number } }).newHolders
         .value,
     ).toBe(0);
+  });
+
+  it('names the activities a domain keeps, and nothing for a rule without a filter', async () => {
+    const dryRun = (fields: Record<string, unknown>) =>
+      call(postBadge, secret, {
+        badgeKey: `bdg-coverage-${stamp}`,
+        label: `Coverage ${stamp}`,
+        condition: 'Test',
+        ...look,
+        threshold: 1,
+        ...fields,
+      });
+
+    const byDomain = await dryRun({
+      counter: 'finishedActivities',
+      domains: [domainKey],
+    });
+    expect(byDomain.status).toBe(200);
+    expect(
+      (byDomain.payload.plan as { covers: { value: unknown } }).covers.value,
+    ).toEqual({
+      total: 1,
+      names: [{ name: `Cyber ${stamp}`, count: 1 }],
+      truncated: false,
+    });
+
+    const unfiltered = await dryRun({ counter: 'attended' });
+    expect(unfiltered.status).toBe(200);
+    expect(unfiltered.payload.plan).not.toHaveProperty('covers');
   });
 
   it('keeps counting on a category once it is archived, and the sweep awards it', async () => {

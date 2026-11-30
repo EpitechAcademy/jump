@@ -31,6 +31,7 @@ import {
   type BadgeRule,
   isBadgeCounterKey,
 } from '../../domain/badges';
+import { eventDisplayName } from '../../domain/event';
 import { shownEnrolmentWhere } from '../../domain/eventReadiness';
 import { dateKeyToDbDate, dbDateToKey } from '../../domain/eventPresence';
 import { fromWallClock } from '../../domain/planningTime';
@@ -115,6 +116,87 @@ async function eventFilterOf(
   return parts.length > 0 ? { AND: parts } : null;
 }
 
+/** The activities a rule on finished activities keeps, or null for all of them. */
+function activityFilterOf(
+  rule: BadgeRule,
+): Prisma.Workshop_ActivityWhereInput | null {
+  return rule.domainKeys.length > 0
+    ? { domains: { some: { domainKey: { in: [...rule.domainKeys] } } } }
+    : null;
+}
+
+/** What a rule's filters keep, read by the name a human reads it under. */
+export type BadgeRuleCoverage = {
+  of: 'events' | 'activities';
+  total: number;
+  /** One row per name, the most carried first, then by name. */
+  names: { name: string; count: number }[];
+};
+
+function coverageOf(
+  of: BadgeRuleCoverage['of'],
+  names: readonly string[],
+): BadgeRuleCoverage {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return {
+    of,
+    total: names.length,
+    names: [...counts]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'fr')),
+  };
+}
+
+/**
+ * What `rule`'s filters keep, through the very filters {@link badgeHolders}
+ * counts with, so that what an admin checks is what awards: the events a rule
+ * on enrolments or visits names, or the activities a rule on finished
+ * activities names. Null for a rule without a filter, which counts everything
+ * its counter does.
+ *
+ * Every event the filters keep, activated or not and over or not: the counter
+ * only reads those an admin activated (and, for a visit, that are over), but
+ * one activated later counts too, and a category keeps the events it will be
+ * given. A category wider than the badge's condition (« Stage » for « Venir au
+ * stage de Seconde ») shows here before an award nobody takes back.
+ */
+export async function badgeRuleCoverage(
+  tx: Tx,
+  rule: BadgeRule,
+): Promise<BadgeRuleCoverage | null> {
+  if (!isBadgeCounterKey(rule.counterKey)) return null;
+  switch (rule.counterKey satisfies BadgeCounterKey) {
+    case 'enrolments':
+    case 'attended': {
+      const event = await eventFilterOf(tx, rule);
+      if (event === null) return null;
+      const rows = await tx.event.findMany({
+        where: event,
+        select: { publicName: true, titre: true },
+      });
+      return coverageOf('events', rows.map(eventDisplayName));
+    }
+    case 'finishedActivities': {
+      const activity = activityFilterOf(rule);
+      if (activity === null) return null;
+      const rows = await tx.workshop_Activity.findMany({
+        where: activity,
+        select: { label: true },
+      });
+      return coverageOf(
+        'activities',
+        rows.map((row) => row.label),
+      );
+    }
+    case 'xp':
+    case 'signInStreak':
+    case 'dailyFirstPlaces':
+    case 'questionnaires':
+      return null;
+  }
+}
+
 /** Whom to count: every talent still with us, or only some of them. */
 function talentScope(
   talentIds: readonly string[] | undefined,
@@ -184,23 +266,14 @@ export async function badgeHolders(
       return ids(rows);
     }
     case 'finishedActivities': {
+      const activity = activityFilterOf(rule);
       const rows = await tx.workshop_Participation.groupBy({
         by: ['talentId'],
         where: {
           AND: [
             finishedActivityWhere(tx.workshop_Participation.fields.totalSteps),
             { talent },
-            ...(rule.domainKeys.length > 0
-              ? [
-                  {
-                    activity: {
-                      domains: {
-                        some: { domainKey: { in: [...rule.domainKeys] } },
-                      },
-                    },
-                  },
-                ]
-              : []),
+            ...(activity ? [{ activity }] : []),
           ],
         },
         having: { talentId: atLeast },

@@ -14,7 +14,10 @@
  * taken back: a rule that says something other than what the admin meant would
  * stay in minors' collections for good. So the dry run says how many talents
  * would receive it before anything is written, which is what the admin checks
- * the rule against (AC1). The count is in the plan on purpose: a talent who
+ * the rule against (AC1), and what its filters keep (`badgeCoverage`), since a
+ * count cannot show a category wider than the condition. Both are in the plan,
+ * so an event given that category in between makes the apply stale too. The
+ * count is in the plan on purpose: a talent who
  * comes to meet the rule between the two calls changes the digest, so the
  * apply is refused as stale rather than award a number nobody approved. The
  * apply then awards whoever meets the rule as it commits, through
@@ -57,12 +60,13 @@ import type { DateKey } from '#lib/domain/planningTime.ts';
 import {
   awardDueBadges,
   BADGE_RULE_SELECT,
+  badgeRuleCoverage,
   badgeRuleOf,
   newBadgeHolders,
 } from '#lib/server/services/badgeAwards.ts';
 import { OperationRefusedError } from '../errors';
 import { handleProvenanceFr } from '../handles';
-import { metric } from '../metrics';
+import { metric, type Metric } from '../metrics';
 import {
   planDigest,
   runTwoStep,
@@ -135,6 +139,52 @@ function ruleOfState(state: BadgeState): BadgeRule {
     periodFrom: state.periodFrom,
     periodTo: state.periodTo,
   };
+}
+
+/** How many names a rule's coverage lists, the most carried first. */
+export const BADGE_COVERAGE_LIMIT = 30;
+
+export type BadgeCoverage = Metric<{
+  total: number;
+  names: { name: string; count: number }[];
+  truncated: boolean;
+}>;
+
+/**
+ * What a badge's rule keeps, as the dry run of `write_badge` and
+ * `config_badges` on one badge show it: the events or activities its filters
+ * name, by the name a human reads them under, for the admin to check against
+ * the badge's condition before an award nobody takes back. A number of holders
+ * cannot show a category wider than the condition (« Stage » for « Venir au
+ * stage de Seconde »); the names do. Null for a rule without a filter.
+ */
+export async function badgeCoverage(
+  state: BadgeState,
+): Promise<BadgeCoverage | null> {
+  const coverage = await badgeRuleCoverage(prisma, ruleOfState(state));
+  if (coverage === null) return null;
+  const value = {
+    total: coverage.total,
+    names: coverage.names.slice(0, BADGE_COVERAGE_LIMIT),
+    truncated: coverage.names.length > BADGE_COVERAGE_LIMIT,
+  };
+  const check =
+    'Vérifiez que chacun correspond à la condition du badge : sa règle ne change plus une fois le badge créé, et un badge obtenu ne se reprend pas.';
+  const cap = `Limité aux ${BADGE_COVERAGE_LIMIT} noms les plus portés ; « truncated » dit si d'autres ont été laissés de côté.`;
+  if (coverage.of === 'activities') {
+    return metric(
+      value,
+      `Les activités que les domaines de la règle retiennent (« total »), regroupées par le nom que lisent les talents (« name »), avec combien d'activités portent ce nom (« count »), de la plus fréquente à la plus rare. Une activité rangée plus tard dans l'un de ces domaines comptera aussi. ${check} ${cap}`,
+    );
+  }
+  const counted =
+    state.counter === 'attended'
+      ? "le compteur ne retient que ceux qu'un admin a activés, une fois terminés"
+      : "le compteur ne retient que ceux qu'un admin a activés";
+  return metric(
+    value,
+    `Les événements que les filtres de la règle retiennent (« total »), activés ou non : ${counted}, mais un événement activé plus tard comptera aussi, comme ceux qu'une catégorie recevra. Regroupés par le nom que lisent les équipes et les talents (« name »), avec combien d'événements portent ce nom (« count »), du plus fréquent au plus rare. ${check} ${cap}`,
+  );
 }
 
 async function stateOf(key: string): Promise<BadgeState | null> {
@@ -447,9 +497,11 @@ export async function writeBadge(
             rule,
             new Date(),
           );
+      const covers = await badgeCoverage(after);
       return {
         replaces,
         writes: after,
+        ...(covers ? { covers } : {}),
         newHolders: metric(
           holders.length,
           after.archived

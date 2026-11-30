@@ -99,7 +99,9 @@ import {
 } from '#lib/domain/badges.ts';
 import {
   BADGE_STATE_SELECT,
+  badgeCoverage,
   badgeState,
+  type BadgeCoverage,
   type BadgeState,
 } from '#lib/server/adminApi/writes/badges.ts';
 import { hiddenEnrolmentsByEvent, scopedEvents, scopeLabels } from './cohort';
@@ -1133,6 +1135,8 @@ export type BadgeRow = Omit<BadgeState, 'art'> & {
 export type Badges = {
   counters: Metric<BadgeCounterRow[]>;
   badges: Metric<BadgeRow[]>;
+  /** With `badgeKey` and a rule that filters: what its filters keep. */
+  covers?: BadgeCoverage;
 };
 
 /**
@@ -1172,6 +1176,10 @@ export async function getBadges(
       };
     })
     .sort((a, b) => badgeGroupRank(a.group) - badgeGroupRank(b.group));
+  // One badge only, like its drawing: a read of the whole catalogue would run
+  // a query per badge to list names nobody asked about.
+  const covers =
+    one === undefined ? null : await badgeCoverage(badgeState(rows[0]));
 
   return {
     counters: metric(
@@ -1193,7 +1201,9 @@ export async function getBadges(
         "« badgeKey » est la clé qui l'identifie et que prend write_badge ; elle ne change jamais, le nom (« label ») se renomme. " +
         "« condition » est ce que dit le canard du talent d'un badge qui n'a pas de phrase à lui. « group » range la collection sans y être affiché. « art » est le dessin de son autocollant, rendu seulement quand « badgeKey » nomme le badge. " +
         "La règle est « counter », « threshold » et ses filtres : « eventIds », « categoryKeys », « domains » (listes vides quand elle ne filtre pas) et « periodFrom » / « periodTo » (premier jour de l'événement, bornes comprises, null pour une borne ouverte). Elle ne change plus une fois le badge créé. " +
-        "« archived » vaut vrai pour un badge que plus personne n'obtient ; ceux qui l'ont obtenu le gardent. « holders » compte les talents qui l'ont obtenu.",
+        "« archived » vaut vrai pour un badge que plus personne n'obtient ; ceux qui l'ont obtenu le gardent. « holders » compte les talents qui l'ont obtenu. " +
+        '« covers », rendu seulement quand « badgeKey » nomme un badge dont la règle filtre, dit ce que ses filtres retiennent.',
     ),
+    ...(covers ? { covers } : {}),
   };
 }

@@ -923,14 +923,14 @@ export const ADMIN_API_OPERATIONS = {
 
   config_badges: defineOperation({
     description:
-      "The badges talents earn on their journey, archived ones included, each in the shape write_badge takes with how many talents hold it, and the counters a badge rule may name with the filters each one accepts. A badge's drawing (art) comes back only when badgeKey names it.",
+      "The badges talents earn on their journey, archived ones included, each in the shape write_badge takes with how many talents hold it, and the counters a badge rule may name with the filters each one accepts. A badge's drawing (art) and what its filters keep (covers) come back only when badgeKey names it.",
     shape: {
       badgeKey: z
         .string()
         .min(1)
         .optional()
         .describe(
-          `${handleDescribe('badgeKey')} Pass one to return that badge alone, with its drawing; omit for every badge without theirs.`,
+          `${handleDescribe('badgeKey')} Pass one to return that badge alone, with its drawing and what its filters keep; omit for every badge without them.`,
         ),
     },
     run: (params) => getBadges(params),
@@ -1896,7 +1896,7 @@ export const ADMIN_API_OPERATIONS = {
     openWorld: false,
     twoStep: true,
     description:
-      'Create a talent badge, or change how it reads and how it is drawn, by its key. Every talent whose counter reaches the rule (counter, threshold, filters) earns it on their own and keeps it for good, even once the counter goes back down or the badge is archived. The rule is fixed once the badge exists: to change it, remove the badge if nobody holds it yet and write it again, or else archive it and create another. Without planDigest it answers with the badge as it stands, as it would be, how many talents would receive it now (newHolders) and a planDigest: show that count to the human before applying, since an award is never taken back. remove deletes a badge nobody holds, freeing its key and label, and the lines the duck says about it go with it, each listed by its dry run (deletesLines) so they can be written again; once held, archive it instead: nobody earns it any more and those who did keep it. To draw a badge before anybody receives it, create it with archived true (nobody is awarded or shown an archived badge they do not hold), check config_badge_preview, redraw it as needed, then unarchive it, which is when newHolders counts who receives it. Then write its two lines in the voice of the duck, in the tone of the other badges (write_mascot_line, badgeEarned and badgeToEarn): without one the duck reads the condition, which is the rule and reads flat beside them.',
+      'Create a talent badge, or change how it reads and how it is drawn, by its key. Every talent whose counter reaches the rule (counter, threshold, filters) earns it on their own and keeps it for good, even once the counter goes back down or the badge is archived. The rule is fixed once the badge exists: to change it, remove the badge if nobody holds it yet and write it again, or else archive it and create another. Without planDigest it answers with the badge as it stands, as it would be, how many talents would receive it now (newHolders), the events or activities its filters keep (covers) and a planDigest: show both to the human before applying and check every name in covers against the condition, since an award is never taken back. remove deletes a badge nobody holds, freeing its key and label, and the lines the duck says about it go with it, each listed by its dry run (deletesLines) so they can be written again; once held, archive it instead: nobody earns it any more and those who did keep it. To draw a badge before anybody receives it, create it with archived true (nobody is awarded or shown an archived badge they do not hold), check config_badge_preview, redraw it as needed, then unarchive it, which is when newHolders counts who receives it. Then write its two lines in the voice of the duck, in the tone of the other badges (write_mascot_line, badgeEarned and badgeToEarn): without one the duck reads the condition, which is the rule and reads flat beside them.',
     shape: {
       badgeKey: z
         .string()
@@ -1959,13 +1959,13 @@ export const ADMIN_API_OPERATIONS = {
         .array(z.string().min(1))
         .optional()
         .describe(
-          `${handleDescribe('eventId')} Counts only these events, when the counter takes the events filter. Fixed once the badge exists.`,
+          `${handleDescribe('eventId')} Counts only these events, when the counter takes the events filter, so never a later edition: a format that comes back takes a category. Fixed once the badge exists.`,
         ),
       categoryKeys: z
         .array(z.string().min(1))
         .optional()
         .describe(
-          `${handleDescribe('eventCategoryKey')} Counts only the events of one of these categories, archived ones included, when the counter takes the categories filter. Fixed once the badge exists.`,
+          `${handleDescribe('eventCategoryKey')} Counts every event of one of these categories, archived ones included, those it will be given too, when the counter takes the categories filter. When no category holds exactly the events the condition names, create one (write_event_category) and move them into it (bulk_event_config) rather than take a wider one. Fixed once the badge exists.`,
         ),
       domains: z
         .array(z.string().min(1))
