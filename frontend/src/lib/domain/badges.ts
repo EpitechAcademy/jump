@@ -185,7 +185,8 @@ export const BADGE_ART_FONTS = ['Space Mono', 'Anton'] as const;
 
 /**
  * The square a badge is drawn in, in user units: the sticker fills it, and its
- * white outline may run past the edge, which the frame leaves room for.
+ * white outline may run past the edge, into the margin the frame leaves for
+ * it and no further.
  */
 export const BADGE_ART_SIZE = 80;
 
@@ -197,11 +198,16 @@ export const BADGE_ART_SIZE = 80;
  *
  * `art` must have been through `screenBadgeArt` (server/badgeArtSanitize.ts),
  * as every stored drawing has: this concatenates, it does not escape.
+ *
+ * The frame clips (an inner `<svg>`'s default overflow): nothing a drawing
+ * says paints past its sticker, so no coordinate, size or transform can lay a
+ * shape over the rest of a talent's page or catch the clicks meant for it.
+ * The margin is the outline's room; the mockup's stickers all fit inside it.
  */
 export function badgeStickerSvg(art: string): string {
   const margin = 4;
   const box = BADGE_ART_SIZE + 2 * margin;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-margin} ${-margin} ${box} ${box}" overflow="visible" aria-hidden="true" focusable="false">${art}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-margin} ${-margin} ${box} ${box}" aria-hidden="true" focusable="false">${art}</svg>`;
 }
 
 /** Ceiling on a label: the badge's name under it, not a sentence. */

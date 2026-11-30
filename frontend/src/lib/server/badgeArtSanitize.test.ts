@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { BADGE_ART_MAX } from '#lib/domain/badges.ts';
+import { BADGE_ART_MAX, badgeStickerSvg } from '#lib/domain/badges.ts';
 import { BADGE_ART } from '../../../scripts/seed/catalog/badgeArt';
 import { screenBadgeArt } from './badgeArtSanitize';
 
@@ -80,6 +80,16 @@ describe('what a drawing refuses, naming it', () => {
   it('refuses a frame inside the frame, and a drawing of nothing', () => {
     expect(problemsOf(`<svg>${DISC}</svg>`)).toContain('<svg>');
     expect(problemsOf('du texte seul')).toContain('au moins une forme');
+  });
+
+  // The screen cannot bound every coordinate, size and transform, so the
+  // frame clips instead: a 10 000-unit rectangle stays inside its sticker
+  // rather than covering the talent's page (review of #557).
+  it('is framed by a box that clips what it draws', () => {
+    const framed = badgeStickerSvg(
+      '<rect x="-5000" y="-5000" width="10000" height="10000"></rect>',
+    );
+    expect(framed).not.toMatch(/overflow/);
   });
 
   it('refuses a drawing over the ceiling, before parsing it', () => {
