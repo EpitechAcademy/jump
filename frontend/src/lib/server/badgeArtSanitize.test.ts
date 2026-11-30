@@ -44,6 +44,13 @@ describe('what a drawing refuses, naming it', () => {
       '<image>',
     ],
     ['a link', `<a href="https://x.test">${DISC}</a>`, '<a>'],
+    ['a reused shape', `${DISC}<use href="#c" x="4"></use>`, '<use>'],
+    [
+      'an address on a shape',
+      '<circle r="3" xlink:href="https://x.test"></circle>',
+      'xlink:href',
+    ],
+    ['a style sheet', `${DISC}<style>circle { fill: red }</style>`, '<style>'],
     ['a style attribute', '<circle r="3" style="fill:red"></circle>', 'style'],
     ['an id', '<circle id="c" r="3"></circle>', 'id'],
     ['a reference', '<circle r="3" fill="url(#g)"></circle>', 'fill'],
