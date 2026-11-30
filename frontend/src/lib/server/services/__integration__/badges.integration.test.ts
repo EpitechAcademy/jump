@@ -569,12 +569,29 @@ describe('badges (integration)', () => {
     const fixed = await call(postBadge, secret, { badgeKey, threshold: 2 });
     expect(String(fixed.payload.error)).toContain('supprimez-le (remove)');
 
+    // Its lines go with it, so the dry run names each one before the human
+    // approves, rather than the delete taking the PO's words unseen.
+    const line = await prisma.mascot_Line.create({
+      data: {
+        momentKey: 'badgeToEarn',
+        badgeKey,
+        text: 'Viens au camp à venir !',
+      },
+    });
+    const plan = await call(postBadge, secret, { badgeKey, remove: true });
+    expect(plan.payload.plan).toMatchObject({
+      deletesLines: [
+        { mascotLineId: line.id, badgeKey, text: 'Viens au camp à venir !' },
+      ],
+    });
+
     const removed = await twoStep({ badgeKey, remove: true });
     expect(removed.status).toBe(200);
     expect(removed.payload.after).toBeNull();
     expect(
       await prisma.badge_Definition.count({ where: { key: badgeKey } }),
     ).toBe(0);
+    expect(await prisma.mascot_Line.count({ where: { id: line.id } })).toBe(0);
     // Written again under the same key and label, with the right rule.
     expect((await twoStep({ ...body, threshold: 2 })).status).toBe(200);
 

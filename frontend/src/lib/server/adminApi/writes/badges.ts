@@ -63,8 +63,18 @@ import {
 import { OperationRefusedError } from '../errors';
 import { handleProvenanceFr } from '../handles';
 import { metric } from '../metrics';
-import { runTwoStep, type WriteOutcome } from '../plan';
+import {
+  planDigest,
+  runTwoStep,
+  StalePlanError,
+  type WriteOutcome,
+} from '../plan';
 import { archivedAtFor, refusingRaces } from './catalogue';
+import {
+  MASCOT_LINE_SELECT,
+  mascotLineState,
+  type MascotLineState,
+} from './mascot';
 
 /** A badge in the exact shape `config_badges` returns and this write takes. */
 export type BadgeState = {
@@ -302,15 +312,38 @@ function heldRefusal(label: string, holders: number): string {
 }
 
 /**
- * Deletes a badge nobody holds, its rule with it. The row is locked before the
- * holders are counted: an award inserted meanwhile takes a key-share lock on
- * it, so it either committed before and is counted, or waits and then fails
- * its foreign key, and no award is ever deleted with the badge (`Badge_Award`
- * Restricts onto it besides).
+ * The duck's lines about a badge (`write_mascot_line`), archived ones
+ * included, in the shape that write takes: what a removal takes with the
+ * badge, since they name it and go with it.
+ */
+async function linesOf(
+  db: Prisma.TransactionClient,
+  key: string,
+): Promise<MascotLineState[]> {
+  const rows = await db.mascot_Line.findMany({
+    where: { badgeKey: key },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: MASCOT_LINE_SELECT,
+  });
+  return rows.map(mascotLineState);
+}
+
+/**
+ * Deletes a badge nobody holds, its rule and the duck's lines about it with
+ * it. The lines are the PO's words, so the dry run lists each one it would
+ * take (`deletesLines`), the human approves them with the badge, and the audit
+ * row keeps them, so they can be written again on the badge written anew.
+ *
+ * The row is locked before anything is counted: an award or a line inserted
+ * meanwhile takes a key-share lock on it, so it either committed before and is
+ * counted, or waits and then fails its foreign key. A line written between the
+ * dry run and the lock makes the apply stale rather than vanish unseen, and no
+ * award is ever deleted with the badge (`Badge_Award` Restricts onto it
+ * besides).
  */
 async function removeBadge(
   key: string,
-  planDigest: string | undefined,
+  requestedDigest: string | undefined,
 ): Promise<WriteOutcome> {
   const before = await stateOf(key);
   if (!before) {
@@ -319,14 +352,18 @@ async function removeBadge(
     );
   }
   return runTwoStep({
-    requestedDigest: planDigest,
+    requestedDigest,
     buildPlan: async () => {
       const replaces = await stateOf(key);
       const holders = await holdersOf(prisma, key);
       if (replaces && holders > 0) {
         throw new OperationRefusedError(heldRefusal(replaces.label, holders));
       }
-      return { replaces, removes: true };
+      return {
+        replaces,
+        removes: true,
+        deletesLines: await linesOf(prisma, key),
+      };
     },
     apply: async (plan) => {
       await prisma.$transaction(async (tx) => {
@@ -335,9 +372,18 @@ async function removeBadge(
         if (holders > 0) {
           throw new OperationRefusedError(heldRefusal(before.label, holders));
         }
+        const lines = await linesOf(tx, key);
+        if (planDigest(lines) !== planDigest(plan.deletesLines)) {
+          throw new StalePlanError(
+            `Une phrase du canard sur le badge « ${before.label} » vient d'être écrite ou modifiée : la suppression l'emporterait sans qu'elle ait été vue. Relancez la simulation, puis appliquez avec sa nouvelle empreinte.`,
+          );
+        }
         await tx.badge_Definition.delete({ where: { key } });
       });
-      return { before: plan.replaces, after: null };
+      return {
+        before: { ...plan.replaces, lines: plan.deletesLines },
+        after: null,
+      };
     },
   });
 }
