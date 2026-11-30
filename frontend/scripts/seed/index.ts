@@ -355,7 +355,9 @@ async function main(): Promise<void> {
     // the facts just written.
     const badges = await seedBadges(prisma, clock);
     log(`  badges                 ${badges.badges}, obtenus ${badges.awards}`);
-    log(`  phrases des badges     ${await seedBadgeLines(prisma, clock)}`);
+    log(
+      `  phrases des badges     ${await seedBadgeLines(prisma, clock, badges.fill)}`,
+    );
 
     const markdown = renderManifest(ctx, {
       seed: args.seed,

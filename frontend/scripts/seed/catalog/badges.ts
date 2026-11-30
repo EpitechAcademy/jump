@@ -249,15 +249,19 @@ export const BADGES: readonly BadgeSpec[] = [
 
 export const BADGE_KEYS = BADGES.map((badge) => badge.key);
 
+/** Fills `{yy}`, `{yyyy}` and `{camp}` in a badge's text or in one of its lines. */
+export type BadgeTextFill = (text: string) => string;
+
 /**
  * Writes the badges, awards them to the generated talents at the anchor, then
  * retires the ones the catalogue says are retired. Returns the badges and the
- * awards written.
+ * awards written, and the fill their lines take, so a line names the camp its
+ * badge names.
  */
 export async function seedBadges(
   prisma: PrismaClient,
   clock: Clock,
-): Promise<{ badges: number; awards: number }> {
+): Promise<{ badges: number; awards: number; fill: BadgeTextFill }> {
   const year = clock.dateKey(clock.today).slice(0, 4);
   const nextCamp = await prisma.event.findFirst({
     where: {
@@ -269,7 +273,7 @@ export async function seedBadges(
     orderBy: { date: 'asc' },
     select: { id: true, publicName: true },
   });
-  const filled = (text: string) =>
+  const filled: BadgeTextFill = (text) =>
     text
       .replaceAll('{yyyy}', year)
       .replaceAll('{yy}', year.slice(2))
@@ -334,5 +338,5 @@ export async function seedBadges(
     where: { key: { in: BADGES.filter((b) => b.retired).map((b) => b.key) } },
     data: { archivedAt: clock.today },
   });
-  return { badges, awards };
+  return { badges, awards, fill: filled };
 }

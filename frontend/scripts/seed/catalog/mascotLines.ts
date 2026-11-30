@@ -9,10 +9,8 @@
  * duck no longer says.
  *
  * And the lines of the seeded badges (#551), which no migration can ship since
- * they name badges the PO creates: the mockup's, one for a badge earned and
- * one for a badge still to earn, for the badges the mockup draws. The badges
- * the seed adds keep none, so the collection also shows the duck saying a
- * badge's condition.
+ * they name badges the PO creates: one for a badge earned and one for a badge
+ * still to earn, for every badge the seed writes.
  */
 
 import type { PrismaClient } from '@prisma/client';
@@ -20,7 +18,7 @@ import { dateKeyToDbDate } from '../../../src/lib/domain/eventPresence';
 import { toDateKey } from '../../../src/lib/domain/planningTime';
 import type { Clock } from '../clock';
 import { id } from '../ids';
-import { BADGE_KEYS } from './badges';
+import { BADGES, BADGE_KEYS, type BadgeTextFill } from './badges';
 
 /** Create-only: a line already present is left exactly as it stands. */
 export async function seedMascotLines(
@@ -60,10 +58,16 @@ export async function seedMascotLines(
  * one citing `{date}` so the token has a line to fill. Each line still to earn
  * says exactly what earns its badge, the act and the number, where the
  * mockup's hinted (« Encore quelques Coding Clubs… »): the PO, after a first
- * look, wants a talent to know what to do. « Campeur », « Fidèle » and
- * « Mille Pattes » have none, so the duck says their condition.
+ * look, wants a talent to know what to do. `{camp}` is the camp its badge
+ * names (`seedBadges`).
+ *
+ * Every badge has both, in the same voice: without one the duck reads the
+ * badge's condition, which is the rule (« S'inscrire à 3 événements ») and
+ * reads flat beside the others, so it is a safety net the seeded world never
+ * shows. A retired badge has no line still to earn, since only its holders
+ * are shown it.
  */
-const BADGE_LINES: readonly (readonly [string, string, string])[] = [
+const BADGE_LINES: readonly (readonly [string, string, string | null])[] = [
   [
     'millesime',
     "Coin ! T'es venu·e cette année, t'as ta vignette. Vintage, comme moi.",
@@ -83,6 +87,16 @@ const BADGE_LINES: readonly (readonly [string, string, string])[] = [
     'addict',
     "5 Coding Clubs ! Je crois que t'es accro. Moi aussi, mais au pain.",
     "Viens à 5 Coding Clubs et t'es officiellement accro. Je juge pas.",
+  ],
+  [
+    'campeur',
+    "T'as fait le {camp} ! Tente, feu de camp et code jusqu'au bout de la nuit.",
+    "Viens au {camp} et on plante la tente ensemble. J'apporte les guimauves.",
+  ],
+  [
+    'inscrit-fidele',
+    '3 événements ! Fidèle au poste, comme moi au bord de ma mare.',
+    'Inscris-toi à 3 événements et je te garde une place au bord de la mare.',
   ],
   [
     'premiers-pas',
@@ -130,6 +144,11 @@ const BADGE_LINES: readonly (readonly [string, string, string])[] = [
     'Finis 1er·e au jeu du jour et je te prête ma couronne en plastique.',
   ],
   [
+    'mille-xp',
+    "1 000 XP ! T'as couru comme un mille-pattes, moi j'ai que deux pattes.",
+    "Gagne 1 000 XP et tu cours plus vite que moi. Avec deux pattes, c'est pas dur.",
+  ],
+  [
     'coin-coin',
     "On a rempli un questionnaire ensemble en {date} ! C'est le plus beau badge, je suis ému. Coin.",
     'Après un événement, réponds à son questionnaire avec moi. Je mords pas, enfin presque jamais.',
@@ -149,6 +168,11 @@ const BADGE_LINES: readonly (readonly [string, string, string])[] = [
     "30 jours ! T'es une légende. Je vais te faire une statue en pain.",
     "Ouvre Jump 30 jours d'affilée et t'entres dans la légende.",
   ],
+  [
+    'pionnier',
+    "T'étais là quand les badges sont arrivés ! On a ouvert la mare ensemble.",
+    null,
+  ],
 ];
 
 /**
@@ -158,11 +182,21 @@ const BADGE_LINES: readonly (readonly [string, string, string])[] = [
 export async function seedBadgeLines(
   prisma: PrismaClient,
   clock: Clock,
+  fill: BadgeTextFill,
 ): Promise<number> {
   const unknown = BADGE_LINES.filter(([key]) => !BADGE_KEYS.includes(key));
   if (unknown.length > 0) {
     throw new Error(
       `Phrases de canard pour des badges que le seed n'écrit pas : ${unknown.map(([key]) => key).join(', ')}.`,
+    );
+  }
+  const silent = BADGES.filter((badge) => {
+    const lines = BADGE_LINES.find(([key]) => key === badge.key);
+    return !lines || (lines[2] === null) !== Boolean(badge.retired);
+  });
+  if (silent.length > 0) {
+    throw new Error(
+      `Badges sans leurs phrases de canard (une obtenu, une à obtenir sauf s'il est retiré) : ${silent.map((badge) => badge.key).join(', ')}.`,
     );
   }
   const { count } = await prisma.mascot_Line.createMany({
@@ -172,14 +206,20 @@ export async function seedBadgeLines(
           ['badgeEarned', earned],
           ['badgeToEarn', toEarn],
         ] as const
-      ).map(([momentKey, text]) => ({
-        id: id('mln', `${momentKey}-${badgeKey}`),
-        momentKey,
-        badgeKey,
-        text,
-        createdAt: clock.days(-10),
-        updatedAt: clock.days(-10),
-      })),
+      ).flatMap(([momentKey, text]) =>
+        text === null
+          ? []
+          : [
+              {
+                id: id('mln', `${momentKey}-${badgeKey}`),
+                momentKey,
+                badgeKey,
+                text: fill(text),
+                createdAt: clock.days(-10),
+                updatedAt: clock.days(-10),
+              },
+            ],
+      ),
     ),
     skipDuplicates: true,
   });
