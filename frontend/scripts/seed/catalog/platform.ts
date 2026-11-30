@@ -144,7 +144,7 @@ export const EVENT_TEMPLATES: readonly EventTemplateSpec[] = [
     description:
       'Deux semaines, émargement matin et après-midi, closings et diplôme.',
     cohortNoun: COHORT_NOUNS.STAGIAIRE,
-    categoryKey: EVENT_CATEGORY.STAGE,
+    categoryKey: EVENT_CATEGORY.STAGE_SECONDE,
     startMinutes: 10 * 60,
     modules: [
       EVENT_MODULES.INSCRITS,

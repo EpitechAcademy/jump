@@ -6,9 +6,10 @@
  * system ships - so these are the mockup's, not a measurement.
  *
  * Left out of the mockup's: its 2nd and 3rd podium places, as #448 retired the
- * CTFd podium, and the two this world has no way to tell apart from another
- * (« Finisher 3e », whose stage shares the category of the stage de seconde,
- * and « Webmaster », on a domain the seeded catalogue does not file). Added to
+ * CTFd podium, and « Webmaster », on a domain the seeded catalogue does not
+ * file. Each stage badge names the category of its own level, never one
+ * holding both: a rule counts every event its category holds (`badges.md`).
+ * Added to
  * it, drawn in the same hand: a badge on enrolments and one on XP, the two
  * counters the mockup does not use, and three states it does not show: a rule
  * on one named event (the issue's « a fait le Halloween Camp »), a rule on an
@@ -81,7 +82,16 @@ export const BADGES: readonly BadgeSpec[] = [
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
-    categories: [EVENT_CATEGORY.STAGE],
+    categories: [EVENT_CATEGORY.STAGE_SECONDE],
+  },
+  {
+    key: 'finisher-troisieme',
+    label: 'Finisher 3e',
+    condition: 'Venir au stage de troisième',
+    group: 'parcours',
+    counter: 'attended',
+    threshold: 1,
+    categories: [EVENT_CATEGORY.STAGE_TROISIEME],
   },
   {
     key: 'revenant',
@@ -90,7 +100,7 @@ export const BADGES: readonly BadgeSpec[] = [
     group: 'parcours',
     counter: 'attended',
     threshold: 1,
-    categories: [EVENT_CATEGORY.SPECIAL],
+    categories: [EVENT_CATEGORY.BACK_TO_EPITECH],
   },
   {
     key: 'addict',

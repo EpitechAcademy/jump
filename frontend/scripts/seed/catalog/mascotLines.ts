@@ -79,6 +79,11 @@ const BADGE_LINES: readonly (readonly [string, string, string | null])[] = [
     'Viens au stage de Seconde et on agite le drapeau à damier ensemble !',
   ],
   [
+    'finisher-troisieme',
+    "Stage de troisième bouclé ! Premier tour de piste, et t'as tenu jusqu'au bout.",
+    'Viens au stage de troisième et je sors le drapeau à damier rien que pour toi !',
+  ],
+  [
     'revenant',
     "Back to Epitech ? Tu reviens d'entre les morts, j'adore !",
     'Reviens au Back to Epitech, même les zombies sont invités. Brains… euh, coin.',
