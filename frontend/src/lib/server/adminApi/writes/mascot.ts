@@ -22,6 +22,7 @@
  * values rather than adjusting them, so a retried one changes nothing more.
  */
 
+import type { Prisma } from '@prisma/client';
 import { prisma } from '#lib/server/db.ts';
 import {
   isMascotBadgeMoment,
@@ -109,8 +110,16 @@ function checkText(moment: MascotMomentKey, text: string): void {
 /**
  * The badge a new line names, checked against its moment: required on a
  * badge's moment, and a badge Jump holds; refused on any other moment.
+ *
+ * Read in the transaction that writes the line, its row locked for key share:
+ * a badge removed meanwhile (`write_badge`, which locks the row for update)
+ * either went before, and the line is refused as naming no badge, or waits
+ * for this line and then counts it as one it would take. Checked outside the
+ * write, a removal between the two left the insert to fail on its foreign
+ * key, an internal error where the caller is owed this refusal.
  */
 async function badgeOfNewLine(
+  tx: Prisma.TransactionClient,
   moment: MascotMomentKey,
   badgeKey: string | null,
 ): Promise<string | null> {
@@ -127,10 +136,8 @@ async function badgeOfNewLine(
       `Une phrase du moment « ${moment} » explique un badge précis, quand le talent clique dessus : donnez son badgeKey. ${handleProvenanceFr('badgeKey')}`,
     );
   }
-  const badge = await prisma.badge_Definition.findUnique({
-    where: { key: badgeKey },
-    select: { key: true },
-  });
+  const [badge] = await tx.$queryRaw<{ key: string }[]>`
+    SELECT "key" FROM "Badge_Definition" WHERE "key" = ${badgeKey} FOR KEY SHARE`;
   if (!badge) {
     throw new OperationRefusedError(
       `Badge introuvable : ${badgeKey}. ${handleProvenanceFr('badgeKey')}`,
@@ -167,21 +174,20 @@ export async function writeMascotLine(params: {
     const startsOn = params.startsOn ?? null;
     const endsOn = params.endsOn ?? null;
     checkWindow(startsOn, endsOn);
-    const badgeKey = await badgeOfNewLine(
-      params.moment,
-      params.badgeKey ?? null,
+    const { moment, text } = params;
+    const created = await prisma.$transaction(async (tx) =>
+      tx.mascot_Line.create({
+        data: {
+          momentKey: moment,
+          badgeKey: await badgeOfNewLine(tx, moment, params.badgeKey ?? null),
+          text,
+          startsOn: startsOn ? dateKeyToDbDate(startsOn) : null,
+          endsOn: endsOn ? dateKeyToDbDate(endsOn) : null,
+          archivedAt: params.archived ? new Date() : null,
+        },
+        select: { id: true },
+      }),
     );
-    const created = await prisma.mascot_Line.create({
-      data: {
-        momentKey: params.moment,
-        badgeKey,
-        text: params.text,
-        startsOn: startsOn ? dateKeyToDbDate(startsOn) : null,
-        endsOn: endsOn ? dateKeyToDbDate(endsOn) : null,
-        archivedAt: params.archived ? new Date() : null,
-      },
-      select: { id: true },
-    });
     return { applied: true, before: null, after: await stateOf(created.id) };
   }
 
