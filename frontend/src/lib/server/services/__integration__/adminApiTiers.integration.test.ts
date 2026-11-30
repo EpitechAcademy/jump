@@ -195,6 +195,37 @@ describe('admin API tiers and write capability (integration)', () => {
     expect(refusal.message).toContain('navigateur');
   });
 
+  // An admin impersonating a talent opens a link this tier handed out (a badge
+  // preview) from the talent's screens: the session's profile is the talent's,
+  // the human is the admin, and the call is theirs.
+  it("reads as the admin behind a talent's impersonated session", async () => {
+    const auth = await authenticateAdminApi({
+      request: new Request('http://localhost/api/admin/config/badge-preview'),
+      locals: {
+        user: { id: 'impersonated-talent' },
+        staffProfile: null,
+        impersonator: { userId: adminUserId, staffRole: 'admin' },
+      } as unknown as App.Locals,
+    });
+    expect(auth).toMatchObject({
+      ok: true,
+      caller: { actorUserId: adminUserId, tokenId: null, tier: 'core' },
+      writeEnabled: false,
+    });
+  });
+
+  it("refuses a talent's own session", async () => {
+    const auth = await authenticateAdminApi({
+      request: new Request('http://localhost/api/admin/config/badge-preview'),
+      locals: {
+        user: { id: 'a-talent' },
+        staffProfile: null,
+        impersonator: null,
+      } as unknown as App.Locals,
+    });
+    expect(auth).toMatchObject({ ok: false, status: 403 });
+  });
+
   // The HTTP reference is read with the same credential as the calls it
   // describes, so it shows what that credential can do and is logged like them.
   describe('the HTTP reference', () => {

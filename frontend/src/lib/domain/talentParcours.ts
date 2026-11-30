@@ -2,11 +2,7 @@ import { dateKeyParts } from './eventPresence';
 import { eventPublicName, UNNAMED_EVENT_NAME } from './event';
 import type { DateKey } from './planningTime';
 import { talentDaysLabel, heroEventPhase } from './talentHome';
-import {
-  isActivityFinished,
-  type TalentWorkshops,
-  type WorkshopActivity,
-} from './workshops';
+import { isActivityFinished, type TalentWorkshops } from './workshops';
 
 // « Mon parcours » (#445): a talent's journey told event by event, newest
 // first, each event with the activities done there and the XP each earned.
@@ -42,23 +38,17 @@ export type ParcoursEarned = {
 /** What the talent can do with an activity from the parcours. */
 export type ParcoursActivityAction = 'start' | 'continue';
 
-/**
- * An activity the talent can still walk, with what makes it worth walking:
- * the offering itself (`WorkshopActivity`: its cover, its tagline, its steps)
- * and the way in. A finished one is a memory and carries none.
- */
-export type ParcoursActivityNext = {
-  action: ParcoursActivityAction;
-  activity: WorkshopActivity;
-};
-
 export type ParcoursActivity = {
   slug: string;
   label: string;
   /** XP it earned; null for an activity not started yet. */
   xp: number | null;
-  /** Null once finished, or when it is no longer offered. */
-  next: ParcoursActivityNext | null;
+  /**
+   * The way back in while it is still offered and unfinished; null once
+   * finished, or when it is no longer offered. Only the way in: the journey
+   * lists, it does not sell (#551).
+   */
+  next: ParcoursActivityAction | null;
 };
 
 /**
@@ -149,10 +139,7 @@ export function buildParcours({
       // The event's own wording while it offers it, the catalogue's after.
       label: still?.label ?? grant.label,
       xp: grant.xp,
-      next:
-        still && !isActivityFinished(still)
-          ? { action: 'continue', activity: still }
-          : null,
+      next: still && !isActivityFinished(still) ? 'continue' : null,
     });
   }
   for (const activity of offered) {
@@ -162,7 +149,7 @@ export function buildParcours({
       slug: activity.slug,
       label: activity.label,
       xp: null,
-      next: { action: activity.startedAt ? 'continue' : 'start', activity },
+      next: activity.startedAt ? 'continue' : 'start',
     });
   }
 

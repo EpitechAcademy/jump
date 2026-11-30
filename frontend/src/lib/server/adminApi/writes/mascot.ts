@@ -13,12 +13,20 @@
  * chosen at creation, because the tokens it may cite are the moment's: moving
  * it is creating another line and archiving this one.
  *
+ * A badge's two moments (#551) take one more fact at creation, fixed the same
+ * way: the badge the line explains (`badgeKey`). Required there, refused on
+ * every other moment, so a line of the header's voice can never be mistaken
+ * for one about a badge, nor a badge's for the header's.
+ *
  * Not safe to repeat when it creates (each call adds a line); an update sets
  * values rather than adjusting them, so a retried one changes nothing more.
  */
 
+import type { Prisma } from '@prisma/client';
 import { prisma } from '#lib/server/db.ts';
 import {
+  isMascotBadgeMoment,
+  MASCOT_BADGE_MOMENTS,
   MASCOT_LINE_MAX,
   MASCOT_MOMENTS,
   unknownMascotTokens,
@@ -35,6 +43,8 @@ import { archivedAtFor } from './catalogue';
 export type MascotLineState = {
   mascotLineId: string;
   moment: string;
+  /** The badge a line of a badge's moment explains; null on every other. */
+  badgeKey: string | null;
   text: string;
   startsOn: DateKey | null;
   endsOn: DateKey | null;
@@ -44,6 +54,7 @@ export type MascotLineState = {
 export const MASCOT_LINE_SELECT = {
   id: true,
   momentKey: true,
+  badgeKey: true,
   text: true,
   startsOn: true,
   endsOn: true,
@@ -53,6 +64,7 @@ export const MASCOT_LINE_SELECT = {
 export function mascotLineState(row: {
   id: string;
   momentKey: string;
+  badgeKey: string | null;
   text: string;
   startsOn: Date | null;
   endsOn: Date | null;
@@ -61,6 +73,7 @@ export function mascotLineState(row: {
   return {
     mascotLineId: row.id,
     moment: row.momentKey,
+    badgeKey: row.badgeKey,
     text: row.text,
     startsOn: row.startsOn ? dbDateToKey(row.startsOn) : null,
     endsOn: row.endsOn ? dbDateToKey(row.endsOn) : null,
@@ -94,6 +107,45 @@ function checkText(moment: MascotMomentKey, text: string): void {
   }
 }
 
+/**
+ * The badge a new line names, checked against its moment: required on a
+ * badge's moment, and a badge Jump holds; refused on any other moment.
+ *
+ * Read in the transaction that writes the line, its row locked for key share:
+ * a badge removed meanwhile (`write_badge`, which locks the row for update)
+ * either went before, and the line is refused as naming no badge, or waits
+ * for this line and then counts it as one it would take. Checked outside the
+ * write, a removal between the two left the insert to fail on its foreign
+ * key, an internal error where the caller is owed this refusal.
+ */
+async function badgeOfNewLine(
+  tx: Prisma.TransactionClient,
+  moment: MascotMomentKey,
+  badgeKey: string | null,
+): Promise<string | null> {
+  if (!isMascotBadgeMoment(moment)) {
+    if (badgeKey !== null) {
+      throw new OperationRefusedError(
+        `Seules les phrases des moments ${MASCOT_BADGE_MOMENTS.map((m) => `« ${m} »`).join(' et ')} nomment un badge : le moment « ${moment} » parle sans badge. Retirez badgeKey.`,
+      );
+    }
+    return null;
+  }
+  if (badgeKey === null) {
+    throw new OperationRefusedError(
+      `Une phrase du moment « ${moment} » explique un badge précis, quand le talent clique dessus : donnez son badgeKey. ${handleProvenanceFr('badgeKey')}`,
+    );
+  }
+  const [badge] = await tx.$queryRaw<{ key: string }[]>`
+    SELECT "key" FROM "Badge_Definition" WHERE "key" = ${badgeKey} FOR KEY SHARE`;
+  if (!badge) {
+    throw new OperationRefusedError(
+      `Badge introuvable : ${badgeKey}. ${handleProvenanceFr('badgeKey')}`,
+    );
+  }
+  return badge.key;
+}
+
 /** Refuses a window that ends before it starts. */
 function checkWindow(startsOn: DateKey | null, endsOn: DateKey | null): void {
   if (startsOn && endsOn && endsOn < startsOn) {
@@ -106,6 +158,7 @@ function checkWindow(startsOn: DateKey | null, endsOn: DateKey | null): void {
 export async function writeMascotLine(params: {
   mascotLineId?: string;
   moment?: MascotMomentKey;
+  badgeKey?: string | null;
   text?: string;
   startsOn?: DateKey | null;
   endsOn?: DateKey | null;
@@ -121,16 +174,20 @@ export async function writeMascotLine(params: {
     const startsOn = params.startsOn ?? null;
     const endsOn = params.endsOn ?? null;
     checkWindow(startsOn, endsOn);
-    const created = await prisma.mascot_Line.create({
-      data: {
-        momentKey: params.moment,
-        text: params.text,
-        startsOn: startsOn ? dateKeyToDbDate(startsOn) : null,
-        endsOn: endsOn ? dateKeyToDbDate(endsOn) : null,
-        archivedAt: params.archived ? new Date() : null,
-      },
-      select: { id: true },
-    });
+    const { moment, text } = params;
+    const created = await prisma.$transaction(async (tx) =>
+      tx.mascot_Line.create({
+        data: {
+          momentKey: moment,
+          badgeKey: await badgeOfNewLine(tx, moment, params.badgeKey ?? null),
+          text,
+          startsOn: startsOn ? dateKeyToDbDate(startsOn) : null,
+          endsOn: endsOn ? dateKeyToDbDate(endsOn) : null,
+          archivedAt: params.archived ? new Date() : null,
+        },
+        select: { id: true },
+      }),
+    );
     return { applied: true, before: null, after: await stateOf(created.id) };
   }
 
@@ -143,6 +200,13 @@ export async function writeMascotLine(params: {
   if (params.moment && params.moment !== before.moment) {
     throw new OperationRefusedError(
       `Une phrase reste au moment où elle a été créée (« ${before.moment} ») : ses variables sont celles de ce moment. Créez-en une au moment « ${params.moment} », puis archivez celle-ci.`,
+    );
+  }
+  if (params.badgeKey !== undefined && params.badgeKey !== before.badgeKey) {
+    throw new OperationRefusedError(
+      before.badgeKey === null
+        ? `La phrase « ${before.mascotLineId} » ne nomme pas de badge, et n'en nommera pas : retirez badgeKey.`
+        : `Une phrase reste au badge pour lequel elle a été écrite (« ${before.badgeKey} »). Créez-en une pour « ${params.badgeKey} », puis archivez celle-ci.`,
     );
   }
   // A line stored before its moment was retired is not checked against it:

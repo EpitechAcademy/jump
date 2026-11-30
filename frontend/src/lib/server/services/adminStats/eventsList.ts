@@ -51,7 +51,8 @@ import {
   VISIBLE_PARTICIPATION_DEFINITION,
 } from '#lib/domain/sfMemberStatus.ts';
 import { metric, type Metric } from '#lib/server/adminApi/metrics.ts';
-import type { Scope } from '#lib/server/adminApi/scope.ts';
+import { UnknownScopeError, type Scope } from '#lib/server/adminApi/scope.ts';
+import { prisma } from '#lib/server/db.ts';
 import type { AdminEventVM } from '#lib/server/services/events.ts';
 import { hiddenEnrolmentsByEvent, scopedEvents } from './cohort';
 import {
@@ -135,6 +136,7 @@ export type EventsList<Row> = {
     campus: string;
     status: string;
     state: string;
+    category: string;
   };
   events: Metric;
   list: Metric<Row[]>;
@@ -144,7 +146,25 @@ export type EventsList<Row> = {
 export type EventsListParams = {
   status?: EventLifecycleStatus;
   state?: EventsListState;
+  /** Keep only the events of this category, archived or not. */
+  categoryKey?: string;
 };
+
+/**
+ * Refuses a category no event could carry, listing the ones that exist: an
+ * unknown filter is a refusal, never an empty list that reads as « none ».
+ */
+async function assertCategoryExists(key: string): Promise<void> {
+  const categories = await prisma.eventConfig_Category.findMany({
+    select: { key: true },
+    orderBy: { key: 'asc' },
+  });
+  if (!categories.some((category) => category.key === key)) {
+    throw new UnknownScopeError(
+      `Catégorie « ${key} » introuvable. Les clés existantes sont : ${categories.map((c) => c.key).join(', ')}.`,
+    );
+  }
+}
 
 const identityOf = (event: AdminEventVM): EventIdentity => ({
   eventId: event.id,
@@ -177,11 +197,20 @@ async function selectEvents(
   scope: Scope,
   params: EventsListParams,
 ): Promise<{ matching: AdminEventVM[]; page: AdminEventVM[] }> {
+  if (params.categoryKey !== undefined) {
+    await assertCategoryExists(params.categoryKey);
+  }
   const { events } = await scopedEvents(scope);
 
   const matching = events
     .filter((event) => {
       if (params.status && event.status !== params.status) return false;
+      if (
+        params.categoryKey !== undefined &&
+        event.category?.key !== params.categoryKey
+      ) {
+        return false;
+      }
       if (!params.state) return true;
       if (params.state === 'to_prepare') return isEventToPrepare(event);
       return event.configState === params.state;
@@ -197,6 +226,7 @@ function labels(scope: Scope, params: EventsListParams) {
     campus: scope.campus?.name ?? 'tous',
     status: params.status ?? 'tous',
     state: params.state ?? 'tous',
+    category: params.categoryKey ?? 'toutes',
   };
 }
 

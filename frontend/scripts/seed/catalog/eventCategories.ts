@@ -1,10 +1,17 @@
 /**
  * The event categories, as the 2027 mockup draws them and in its exact colours:
- * Coding Club in blue, Spécial (Back to Epitech) in green, Stage in pink, Camp
- * in orange. Production holds none yet - the team authors them over
- * the admin API - so these are the mockup's, not a measurement, and PROFILE.md
- * has no share per category to apply: which event carries which is placed by
- * the scenario that knows what kind of event it built, never drawn.
+ * Coding Club in blue, Back to Epitech in green, the stages in pink, Camp in
+ * orange. These are the mockup's, not a measurement, and PROFILE.md has no
+ * share per category to apply: which event carries which is placed by the
+ * scenario that knows what kind of event it built, never drawn.
+ *
+ * One category per format, at the grain a badge counts and the key-event star
+ * marks, where the mockup draws one Stage: its badges tell the stage de
+ * seconde from the stage de troisième (« Finisher 2nde », « Finisher 3e »), and
+ * a rule counts every event its category holds. One Stage for both levels gave
+ * the troisième the seconde's badge and its star (`badges.md`). The troisième
+ * takes the seconde's ink, the same hue darker, so the calendar still reads
+ * both as stages.
  *
  * One more, archived, because « archived and still carried » is the state the
  * archive rule exists for: the open days keep the category the team retired.
@@ -24,8 +31,9 @@ import { campLabel } from './events';
 
 export const EVENT_CATEGORY = {
   CODING_CLUB: 'coding-club',
-  SPECIAL: 'special',
-  STAGE: 'stage',
+  BACK_TO_EPITECH: 'back-to-epitech',
+  STAGE_SECONDE: 'stage-seconde',
+  STAGE_TROISIEME: 'stage-troisieme',
   CAMP: 'camp',
   OPEN_DAY: 'portes-ouvertes',
 } as const;
@@ -49,17 +57,24 @@ export const EVENT_CATEGORIES: readonly EventCategorySpec[] = [
     archived: false,
   },
   {
-    key: EVENT_CATEGORY.SPECIAL,
-    label: 'Spécial',
+    key: EVENT_CATEGORY.BACK_TO_EPITECH,
+    label: 'Back to Epitech',
     color: '#00ff97',
     keyEvent: false,
     archived: false,
   },
   {
-    key: EVENT_CATEGORY.STAGE,
-    label: 'Stage',
+    key: EVENT_CATEGORY.STAGE_SECONDE,
+    label: 'Stage de seconde',
     color: '#ff1ef7',
     keyEvent: true,
+    archived: false,
+  },
+  {
+    key: EVENT_CATEGORY.STAGE_TROISIEME,
+    label: 'Stage de troisième',
+    color: '#9b0b93',
+    keyEvent: false,
     archived: false,
   },
   {
@@ -83,13 +98,13 @@ export const EVENT_CATEGORY_KEYS = EVENT_CATEGORIES.map((c) => c.key);
 /**
  * The category of a Coding Club session, read off its date the way its name
  * is (`campLabel`): a session in a holiday week is a camp, the rentrée one is
- * the special operation, and every other one is a club.
+ * Back to Epitech, and every other one is a club.
  */
 export function clubCategoryOf(firstDay: Date): string {
   const camp = campLabel(firstDay);
   if (camp === null) return EVENT_CATEGORY.CODING_CLUB;
   return camp === 'Back to Epitech'
-    ? EVENT_CATEGORY.SPECIAL
+    ? EVENT_CATEGORY.BACK_TO_EPITECH
     : EVENT_CATEGORY.CAMP;
 }
 

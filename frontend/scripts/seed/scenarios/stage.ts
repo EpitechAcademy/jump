@@ -343,7 +343,7 @@ function addStageAt(
     titre: stageTitre({ campus: campus.name, date: days[0]! }),
     publicName: STAGE_PUBLIC_NAME,
     cohortNoun: COHORT_NOUNS.STAGIAIRE,
-    categoryKey: EVENT_CATEGORY.STAGE,
+    categoryKey: EVENT_CATEGORY.STAGE_SECONDE,
     campus,
     days,
     // A roster-only stage was never opened on the day, so nobody typed the hour

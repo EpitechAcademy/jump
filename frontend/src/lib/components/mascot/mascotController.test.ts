@@ -1,7 +1,7 @@
 /**
  * The sleep button is optimistic: the duck dives before the server answers,
  * and goes back to where he was if it refuses. Pinned here: going back also
- * puts him back on his way, so a refusal in the middle of a sulk or a way up
+ * puts him back on his way, so a refusal in the middle of a way up
  * never leaves him stranded between two phases, frozen until a reload.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -23,9 +23,7 @@ const {
   EMERGE_MS,
   GREETING_DELAY_MS,
   REJOICE_MS,
-  SULK_MS,
 } = await import('./mascotController.svelte.ts');
-const { SULK_POKES } = await import('./mascotPhase');
 
 /** A duck nobody dressed, as the server holds him. */
 const UNDRESSED = {
@@ -35,10 +33,10 @@ const UNDRESSED = {
   hair: 'tuft',
 } as const;
 
-function duck() {
+function duck(asleep = false) {
   return new MascotController({
     talentId: 't1',
-    asleep: false,
+    asleep,
     choice: UNDRESSED,
     voice: () => ({}),
     tokens: () => ({}),
@@ -60,44 +58,51 @@ describe('MascotController, when the server refuses a sleep', () => {
     putMascotToSleep.mockReset();
   });
 
-  it('ends the sulk he was in, and comes back up', async () => {
-    const mascot = duck();
-    for (let i = 0; i < SULK_POKES; i++) mascot.poke(i);
-    await vi.advanceTimersByTimeAsync(DIVE_MS);
-    expect(mascot.state).toEqual({ phase: 'under', reason: 'sulk' });
-
-    void mascot.setAsleep(true);
-    await settle();
-    expect(mascot.state).toEqual({ phase: 'under', reason: 'sulk' });
-
-    await vi.advanceTimersByTimeAsync(SULK_MS + EMERGE_MS);
-    expect(mascot.state).toEqual({ phase: 'awake' });
-  });
-
   it('finishes the way up he was on', async () => {
-    const mascot = duck();
-    for (let i = 0; i < SULK_POKES; i++) mascot.poke(i);
-    await vi.advanceTimersByTimeAsync(DIVE_MS + SULK_MS);
-    expect(mascot.state).toEqual({ phase: 'emerging' });
+    putMascotToSleep.mockResolvedValueOnce(undefined);
+    const mascot = duck(true);
+    mascot.setAsleep(false);
+    await settle();
+    expect(mascot.state).toBe('emerging');
 
     void mascot.setAsleep(true);
     await settle();
-    expect(mascot.state).toEqual({ phase: 'emerging' });
+    expect(mascot.state).toBe('emerging');
 
     await vi.advanceTimersByTimeAsync(EMERGE_MS);
-    expect(mascot.state).toEqual({ phase: 'awake' });
+    expect(mascot.state).toBe('awake');
   });
 
   it('stays on the water when he was on it', async () => {
     const mascot = duck();
     void mascot.setAsleep(true);
     await settle();
-    expect(mascot.state).toEqual({ phase: 'awake' });
+    expect(mascot.state).toBe('awake');
     expect(mascot.asleep).toBe(false);
 
     // The dive the refusal interrupted never lands him under.
     await vi.advanceTimersByTimeAsync(DIVE_MS);
-    expect(mascot.state).toEqual({ phase: 'awake' });
+    expect(mascot.state).toBe('awake');
+  });
+});
+
+/** Poked over and over, he answers every time: he no longer sulks. */
+describe('MascotController, poked over and over', () => {
+  it('answers every poke and never goes under', () => {
+    const mascot = new MascotController({
+      talentId: 't1',
+      asleep: false,
+      choice: UNDRESSED,
+      voice: () => ({ poke: ['Coin !', 'Coin coin !'] }),
+      tokens: () => ({}),
+      arrival: [],
+      today: '2026-11-24',
+    });
+    for (let i = 0; i < 30; i++) {
+      mascot.poke();
+      expect(mascot.bubble).not.toBeNull();
+    }
+    expect(mascot.state).toBe('awake');
   });
 });
 
@@ -159,12 +164,12 @@ describe('MascotController, sleep and wake pressed in a row', () => {
     mascot.setAsleep(true);
     answers[0].ok();
     await vi.advanceTimersByTimeAsync(DIVE_MS);
-    expect(mascot.state).toEqual({ phase: 'under', reason: 'sleep' });
+    expect(mascot.state).toBe('under');
 
     mascot.setAsleep(false);
     answers[1].refuse();
     await settle();
-    expect(mascot.state).toEqual({ phase: 'under', reason: 'sleep' });
+    expect(mascot.state).toBe('under');
   });
 });
 
@@ -447,5 +452,185 @@ describe('MascotController, the look the talent chooses', () => {
     mascot.choose({ name: 'Gaston' });
     mascot.poke();
     expect(mascot.bubble?.text).toBe('Coin, je suis Gaston\u00A0!');
+  });
+});
+
+/**
+ * A badge the talent clicks in their collection (#551): he answers it, as he
+ * answers a poke, and even asleep, since it is the talent asking. Pinned here:
+ * the answer, its turns and its stand-in, and that asleep he comes up to say
+ * it and goes back under without the talent's choice being saved again.
+ */
+describe('MascotController, asked about a badge', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    putMascotToSleep.mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    putMascotToSleep.mockReset();
+  });
+
+  const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  function sleepy(asleep: boolean) {
+    return new MascotController({
+      talentId: 't1',
+      asleep,
+      choice: UNDRESSED,
+      voice: () => ({ poke: ['Coin !'], wake: ['Bonjour !'] }),
+      tokens: () => ({ prenom: 'Lina' }),
+      arrival: [],
+      today: '2026-11-24',
+    });
+  }
+
+  const addict = {
+    key: 'addict',
+    moment: 'badgeEarned',
+    lines: ['Accro depuis {date}, {prenom} !', 'Cinq clubs !'],
+    condition: 'Venir à 5 Coding Clubs',
+    tokens: { badge: 'Addict', date: 'mars 2026' },
+  } as const;
+
+  it('answers at once, with joy for a badge earned, its lines taking turns', () => {
+    const mascot = sleepy(false);
+    mascot.explain(addict);
+    const first = mascot.bubble!.text;
+    expect(mascot.bubble!.mood).toBe('joy');
+    mascot.explain(addict);
+    expect(mascot.bubble!.text).not.toBe(first);
+    expect([first, mascot.bubble!.text].sort()).toEqual(
+      ['Accro depuis mars 2026, Lina !', 'Cinq clubs !'].sort(),
+    );
+  });
+
+  // A calm line said over a joyful one left his joy behind, with no timer to
+  // end it: he beamed at the talent, stopped, until a reload (QA, 28/11/2026).
+  it('lets his joy go with the line that brought it', async () => {
+    const mascot = sleepy(false);
+    mascot.explain(addict);
+    expect(mascot.joy).not.toBeNull();
+    mascot.poke();
+    expect(mascot.bubble?.mood).toBe('calm');
+    expect(mascot.joy).toBeNull();
+
+    await after(BUBBLE_MS);
+    expect(mascot.bubble).toBeNull();
+    expect(mascot.facingTalent).toBe(false);
+  });
+
+  it("says the badge's condition when the PO wrote no line", () => {
+    const mascot = sleepy(false);
+    mascot.explain({ ...addict, moment: 'badgeToEarn', lines: [] });
+    expect(mascot.bubble).toMatchObject({
+      text: 'Venir à 5 Coding Clubs',
+      mood: 'calm',
+    });
+  });
+
+  it('comes up from his sleep to answer, then goes back under, saving nothing', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    expect(mascot.asleep).toBe(true);
+    expect(mascot.state).toBe('emerging');
+
+    await after(EMERGE_MS);
+    expect(mascot.state).toBe('awake');
+    expect(mascot.bubble?.mood).toBe('joy');
+    expect(mascot.asleep).toBe(true);
+
+    await after(BUBBLE_MS + DIVE_MS);
+    expect(mascot.bubble).toBeNull();
+    expect(mascot.state).toBe('under');
+    expect(putMascotToSleep).not.toHaveBeenCalled();
+  });
+
+  // The answer's timer was the only thing that sent him back: a celebration
+  // cancelling it left him swimming with the sleep button pressed, deaf to
+  // every reaction, until the next press stored "awake" over the talent's
+  // choice (review of #557).
+  it('goes back under once a celebration that took him mid-answer lets go', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    expect(mascot.bubble).not.toBeNull();
+
+    const release = mascot.enterStage();
+    expect(mascot.asleep).toBe(true);
+    release();
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+    expect(mascot.asleep).toBe(true);
+    expect(putMascotToSleep).not.toHaveBeenCalled();
+  });
+
+  it('leaves the question unanswered when a celebration takes him on his way up', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    const release = mascot.enterStage();
+    await after(EMERGE_MS);
+    expect(mascot.bubble).toBeNull();
+
+    release();
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+  });
+
+  it('stays up, as the server says, when a sleep is refused while he answers', async () => {
+    let refuse = () => {};
+    putMascotToSleep.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = () => reject(new Error('refused'));
+        }),
+    );
+    const mascot = sleepy(false);
+    mascot.setAsleep(true);
+    await after(DIVE_MS);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    expect(mascot.bubble?.mood).toBe('joy');
+
+    refuse();
+    await after(0);
+    expect(mascot.asleep).toBe(false);
+    await after(BUBBLE_MS + DIVE_MS);
+    expect(mascot.state).toBe('awake');
+    expect(mascot.asleep).toBe(false);
+  });
+
+  // He is already facing the talent: a good morning would cut the answer
+  // short to greet someone he never left (review of #557).
+  it('stays up, still answering, when woken while answering', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    const answer = mascot.bubble?.text;
+    void mascot.setAsleep(false);
+    expect(mascot.bubble?.text).toBe(answer);
+    await after(BUBBLE_MS + DIVE_MS);
+    expect(mascot.state).toBe('awake');
+    expect(putMascotToSleep).toHaveBeenCalledWith({ asleep: false });
+  });
+
+  it('says good morning when woken from under the water', () => {
+    const mascot = sleepy(true);
+    void mascot.setAsleep(false);
+    expect(mascot.state).toBe('emerging');
+    expect(mascot.bubble?.text).toMatch(/^Bonjour/);
+  });
+
+  // Asleep is the talent's choice: up only to answer, he does not hop for
+  // what the page already thanked them for, and the answer runs its time.
+  it('keeps answering when a questionnaire he hosted is sent meanwhile', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    const answer = mascot.bubble?.text;
+    mascot.rejoice();
+    await after(REJOICE_MS);
+    expect(mascot.bubble?.text).toBe(answer);
+    expect(mascot.state).toBe('awake');
   });
 });

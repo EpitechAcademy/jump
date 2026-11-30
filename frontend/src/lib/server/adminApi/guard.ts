@@ -68,6 +68,24 @@ function bearer(request: Request): string | null {
 }
 
 /**
+ * The admin driving this browser session, or null when no admin is.
+ *
+ * Two shapes. Their own session, or a talent's they are impersonating: that
+ * session's `staffProfile` is the talent's, but the human behind it is still
+ * the admin, re-checked on every request by `loadImpersonator` (a demoted
+ * admin's impersonation is revoked before this runs). So the impersonator wins,
+ * as in `effectiveStaffRole`, and the call is recorded under the admin's id,
+ * never the talent's. A link this tier hands out (a badge preview) is opened
+ * from wherever the admin happens to be, a talent's screens included.
+ */
+function browserAdminId(locals: App.Locals): string | null {
+  if (locals.impersonator) return locals.impersonator.userId;
+  if (locals.staffProfile?.staffRole === 'admin')
+    return locals.user?.id ?? null;
+  return null;
+}
+
+/**
  * Authenticate the request, or answer its refusal: the preamble every transport
  * of this tier opens with (the HTTP routes, the MCP endpoint, the OpenAPI
  * document). Written once because each copy had to remember the refusal's audit
@@ -129,15 +147,13 @@ export async function authenticateAdminApi(
     };
   }
 
-  if (event.locals.staffProfile?.staffRole === 'admin') {
-    const actorUserId = event.locals.user?.id;
-    if (actorUserId) {
-      return {
-        ok: true,
-        caller: { actorUserId, tokenId: null, tier: 'core' },
-        writeEnabled: false,
-      };
-    }
+  const actorUserId = browserAdminId(event.locals);
+  if (actorUserId) {
+    return {
+      ok: true,
+      caller: { actorUserId, tokenId: null, tier: 'core' },
+      writeEnabled: false,
+    };
   }
 
   return {

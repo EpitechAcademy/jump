@@ -1,9 +1,9 @@
 /**
- * The write on the badge catalogue (#448): create a badge, rename it, restyle
+ * The write on the badge catalogue (#448): create a badge, rename it, redraw
  * it, regroup it, archive or unarchive it, identified by its key.
  *
  * One write for the entity, with patch semantics: a key that does not exist yet
- * creates a badge (its label, condition, look and rule are then required), and
+ * creates a badge (its label, condition, drawing and rule are then required), and
  * on an existing key only the fields given change. Except the rule: a badge's
  * counter, threshold and filters are fixed once it exists, because an award is
  * a fact that says the talent met THIS rule (`fixedBadgeRuleRefusal`). Sending
@@ -14,7 +14,10 @@
  * taken back: a rule that says something other than what the admin meant would
  * stay in minors' collections for good. So the dry run says how many talents
  * would receive it before anything is written, which is what the admin checks
- * the rule against (AC1). The count is in the plan on purpose: a talent who
+ * the rule against (AC1), and what its filters keep (`badgeCoverage`), since a
+ * count cannot show a category wider than the condition. Both are in the plan,
+ * so an event given that category in between makes the apply stale too. The
+ * count is in the plan on purpose: a talent who
  * comes to meet the rule between the two calls changes the digest, so the
  * apply is refused as stale rather than award a number nobody approved. The
  * apply then awards whoever meets the rule as it commits, through
@@ -30,6 +33,13 @@
  * that: the common case is a badge on an event to come, written with the wrong
  * rule, which nobody can hold yet. A held badge is archived instead: nobody
  * earns it any more, and those who did keep it.
+ *
+ * A badge's drawing (`art`, #551) is drawn straight into talents' pages, so it
+ * is screened before anything else (`screenBadgeArt`), and stored as written or
+ * not at all. To draw one before anybody receives it, it is created archived:
+ * nobody is awarded an archived badge, and nobody is shown one they do not
+ * hold, so its preview can be looked at and its drawing redone until it is
+ * unarchived, which is when the dry run counts who would receive it.
  */
 
 import { prisma } from '#lib/server/db.ts';
@@ -41,23 +51,34 @@ import {
   isBadgeCounterKey,
   sameBadgeRule,
   type BadgeGroupKey,
-  type BadgeIcon,
   type BadgeRule,
-  type BadgeShape,
 } from '#lib/domain/badges.ts';
+import { screenBadgeArt } from '#lib/server/badgeArtSanitize.ts';
+import { badgeStickerPreviewLink } from '#lib/server/services/badgeStickerPreview.ts';
 import { dateKeyToDbDate } from '#lib/domain/eventPresence.ts';
 import type { DateKey } from '#lib/domain/planningTime.ts';
 import {
   awardDueBadges,
   BADGE_RULE_SELECT,
+  badgeRuleCoverage,
   badgeRuleOf,
   newBadgeHolders,
 } from '#lib/server/services/badgeAwards.ts';
 import { OperationRefusedError } from '../errors';
 import { handleProvenanceFr } from '../handles';
-import { metric } from '../metrics';
-import { runTwoStep, type WriteOutcome } from '../plan';
+import { metric, type Metric } from '../metrics';
+import {
+  planDigest,
+  runTwoStep,
+  StalePlanError,
+  type WriteOutcome,
+} from '../plan';
 import { archivedAtFor, refusingRaces } from './catalogue';
+import {
+  MASCOT_LINE_SELECT,
+  mascotLineState,
+  type MascotLineState,
+} from './mascot';
 
 /** A badge in the exact shape `config_badges` returns and this write takes. */
 export type BadgeState = {
@@ -65,13 +86,7 @@ export type BadgeState = {
   label: string;
   condition: string;
   group: string;
-  shape: string;
-  icon: string;
-  text: string | null;
-  backgroundColor: string;
-  ringColor: string;
-  ringDashed: boolean;
-  iconColor: string;
+  art: string;
   counter: string;
   threshold: number;
   eventIds: string[];
@@ -87,13 +102,7 @@ export const BADGE_STATE_SELECT = {
   label: true,
   condition: true,
   groupKey: true,
-  shape: true,
-  icon: true,
-  text: true,
-  backgroundColor: true,
-  ringColor: true,
-  ringDashed: true,
-  iconColor: true,
+  art: true,
   archivedAt: true,
 } satisfies Prisma.Badge_DefinitionSelect;
 
@@ -108,13 +117,7 @@ export function badgeState(row: BadgeStateRow): BadgeState {
     label: row.label,
     condition: row.condition,
     group: row.groupKey,
-    shape: row.shape,
-    icon: row.icon,
-    text: row.text,
-    backgroundColor: row.backgroundColor,
-    ringColor: row.ringColor,
-    ringDashed: row.ringDashed,
-    iconColor: row.iconColor,
+    art: row.art,
     counter: rule.counterKey,
     threshold: rule.threshold,
     eventIds: [...rule.eventIds].sort(),
@@ -138,6 +141,52 @@ function ruleOfState(state: BadgeState): BadgeRule {
   };
 }
 
+/** How many names a rule's coverage lists, the most carried first. */
+export const BADGE_COVERAGE_LIMIT = 30;
+
+export type BadgeCoverage = Metric<{
+  total: number;
+  names: { name: string; count: number }[];
+  truncated: boolean;
+}>;
+
+/**
+ * What a badge's rule keeps, as the dry run of `write_badge` and
+ * `config_badges` on one badge show it: the events or activities its filters
+ * name, by the name a human reads them under, for the admin to check against
+ * the badge's condition before an award nobody takes back. A number of holders
+ * cannot show a category wider than the condition (« Stage » for « Venir au
+ * stage de Seconde »); the names do. Null for a rule without a filter.
+ */
+export async function badgeCoverage(
+  state: BadgeState,
+): Promise<BadgeCoverage | null> {
+  const coverage = await badgeRuleCoverage(prisma, ruleOfState(state));
+  if (coverage === null) return null;
+  const value = {
+    total: coverage.total,
+    names: coverage.names.slice(0, BADGE_COVERAGE_LIMIT),
+    truncated: coverage.names.length > BADGE_COVERAGE_LIMIT,
+  };
+  const check =
+    'Vérifiez que chacun correspond à la condition du badge : sa règle ne change plus une fois le badge créé, et un badge obtenu ne se reprend pas.';
+  const cap = `Limité aux ${BADGE_COVERAGE_LIMIT} noms les plus portés ; « truncated » dit si d'autres ont été laissés de côté.`;
+  if (coverage.of === 'activities') {
+    return metric(
+      value,
+      `Les activités que les domaines de la règle retiennent (« total »), regroupées par le nom que lisent les talents (« name »), avec combien d'activités portent ce nom (« count »), de la plus fréquente à la plus rare. Une activité rangée plus tard dans l'un de ces domaines comptera aussi. ${check} ${cap}`,
+    );
+  }
+  const counted =
+    state.counter === 'attended'
+      ? "le compteur ne retient que ceux qu'un admin a activés, une fois terminés"
+      : "le compteur ne retient que ceux qu'un admin a activés";
+  return metric(
+    value,
+    `Les événements que les filtres de la règle retiennent (« total »), activés ou non : ${counted}, mais un événement activé plus tard comptera aussi, comme ceux qu'une catégorie recevra. Regroupés par le nom que lisent les équipes et les talents (« name »), avec combien d'événements portent ce nom (« count »), du plus fréquent au plus rare. ${check} ${cap}`,
+  );
+}
+
 async function stateOf(key: string): Promise<BadgeState | null> {
   const row = await prisma.badge_Definition.findUnique({
     where: { key },
@@ -151,13 +200,7 @@ export type BadgePatch = {
   label?: string;
   condition?: string;
   group?: BadgeGroupKey;
-  shape?: BadgeShape;
-  icon?: BadgeIcon;
-  text?: string | null;
-  backgroundColor?: string;
-  ringColor?: string;
-  ringDashed?: boolean;
-  iconColor?: string;
+  art?: string;
   counter?: string;
   threshold?: number;
   eventIds?: string[];
@@ -175,11 +218,7 @@ const REQUIRED_TO_CREATE = [
   'label',
   'condition',
   'group',
-  'shape',
-  'icon',
-  'backgroundColor',
-  'ringColor',
-  'iconColor',
+  'art',
   'counter',
   'threshold',
 ] as const satisfies readonly (keyof BadgePatch)[];
@@ -210,17 +249,7 @@ function stateAfter(params: BadgePatch, before: BadgeState | null): BadgeState {
     label: pick('label', params.label?.trim(), ''),
     condition: pick('condition', params.condition?.trim(), ''),
     group: pick('group', params.group, ''),
-    shape: pick('shape', params.shape, ''),
-    icon: pick('icon', params.icon, ''),
-    text: pick('text', params.text === null ? null : params.text?.trim(), null),
-    backgroundColor: pick(
-      'backgroundColor',
-      params.backgroundColor?.toLowerCase(),
-      '',
-    ),
-    ringColor: pick('ringColor', params.ringColor?.toLowerCase(), ''),
-    ringDashed: pick('ringDashed', params.ringDashed, false),
-    iconColor: pick('iconColor', params.iconColor?.toLowerCase(), ''),
+    art: pick('art', params.art, ''),
     counter: pick('counter', params.counter, ''),
     threshold: pick('threshold', params.threshold, 0),
     eventIds: pick('eventIds', sorted(params.eventIds), []),
@@ -316,13 +345,7 @@ function definitionData(state: BadgeState) {
     label: state.label,
     condition: state.condition,
     groupKey: state.group,
-    shape: state.shape,
-    icon: state.icon,
-    text: state.text,
-    backgroundColor: state.backgroundColor,
-    ringColor: state.ringColor,
-    ringDashed: state.ringDashed,
-    iconColor: state.iconColor,
+    art: state.art,
   };
 }
 
@@ -339,15 +362,39 @@ function heldRefusal(label: string, holders: number): string {
 }
 
 /**
- * Deletes a badge nobody holds, its rule with it. The row is locked before the
- * holders are counted: an award inserted meanwhile takes a key-share lock on
- * it, so it either committed before and is counted, or waits and then fails
- * its foreign key, and no award is ever deleted with the badge (`Badge_Award`
- * Restricts onto it besides).
+ * The duck's lines about a badge (`write_mascot_line`), archived ones
+ * included, in the shape that write takes: what a removal takes with the
+ * badge, since they name it and go with it.
+ */
+async function linesOf(
+  db: Prisma.TransactionClient,
+  key: string,
+): Promise<MascotLineState[]> {
+  const rows = await db.mascot_Line.findMany({
+    where: { badgeKey: key },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: MASCOT_LINE_SELECT,
+  });
+  return rows.map(mascotLineState);
+}
+
+/**
+ * Deletes a badge nobody holds, its rule and the duck's lines about it with
+ * it. The lines are the PO's words, so the dry run lists each one it would
+ * take (`deletesLines`), the human approves them with the badge, and the audit
+ * row keeps them, so they can be written again on the badge written anew.
+ *
+ * The row is locked before anything is counted: an award or a line inserted
+ * meanwhile takes a key-share lock on it, so it either committed before and is
+ * counted, or waits and then fails its foreign key. A badge another call
+ * removed since the dry run is refused as not found. A line written between the
+ * dry run and the lock makes the apply stale rather than vanish unseen, and no
+ * award is ever deleted with the badge (`Badge_Award` Restricts onto it
+ * besides).
  */
 async function removeBadge(
   key: string,
-  planDigest: string | undefined,
+  requestedDigest: string | undefined,
 ): Promise<WriteOutcome> {
   const before = await stateOf(key);
   if (!before) {
@@ -356,34 +403,76 @@ async function removeBadge(
     );
   }
   return runTwoStep({
-    requestedDigest: planDigest,
+    requestedDigest,
     buildPlan: async () => {
       const replaces = await stateOf(key);
       const holders = await holdersOf(prisma, key);
       if (replaces && holders > 0) {
         throw new OperationRefusedError(heldRefusal(replaces.label, holders));
       }
-      return { replaces, removes: true };
+      return {
+        replaces,
+        removes: true,
+        deletesLines: await linesOf(prisma, key),
+      };
     },
     apply: async (plan) => {
       await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT 1 FROM "Badge_Definition" WHERE "key" = ${key} FOR UPDATE`;
+        // Gone already: another call removed it since the dry run. Refused
+        // by name, as a line naming it is (`badgeOfNewLine`), rather than
+        // left to fail the delete as an internal error.
+        const [locked] = await tx.$queryRaw<{ key: string }[]>`
+          SELECT "key" FROM "Badge_Definition" WHERE "key" = ${key} FOR UPDATE`;
+        if (!locked) {
+          throw new OperationRefusedError(
+            `Badge introuvable : ${key}. ${handleProvenanceFr('badgeKey')}`,
+          );
+        }
         const holders = await holdersOf(tx, key);
         if (holders > 0) {
           throw new OperationRefusedError(heldRefusal(before.label, holders));
         }
+        const lines = await linesOf(tx, key);
+        if (planDigest(lines) !== planDigest(plan.deletesLines)) {
+          throw new StalePlanError(
+            `Une phrase du canard sur le badge « ${before.label} » vient d'être écrite ou modifiée : la suppression l'emporterait sans qu'elle ait été vue. Relancez la simulation, puis appliquez avec sa nouvelle empreinte.`,
+          );
+        }
         await tx.badge_Definition.delete({ where: { key } });
       });
-      return { before: plan.replaces, after: null };
+      return {
+        before: { ...plan.replaces, lines: plan.deletesLines },
+        after: null,
+      };
     },
   });
 }
 
-export async function writeBadge(params: BadgePatch): Promise<WriteOutcome> {
+/** A badge as an answer carries it: without its drawing, which the caller sent. */
+function withoutArt(state: BadgeState | null) {
+  if (!state) return null;
+  const { art: _art, ...rest } = state;
+  return rest;
+}
+
+export async function writeBadge(
+  params: BadgePatch,
+  ctx: { origin: string },
+): Promise<WriteOutcome> {
   const key = params.badgeKey;
   if (params.remove) return removeBadge(key, params.planDigest);
+  // First, and whatever else the call carries: a drawing lands in talents'
+  // pages, so nothing is weighed, not even a dry run, on one it would refuse.
+  let art = params.art;
+  if (art !== undefined) {
+    const screened = screenBadgeArt(art);
+    if (screened.problems.length > 0) {
+      throw new OperationRefusedError(screened.problems.join(' '));
+    }
+    art = screened.art;
+  }
   const before = await stateOf(key);
-  const after = stateAfter(params, before);
+  const after = stateAfter({ ...params, art }, before);
   const rule = ruleOfState(after);
 
   if (before) {
@@ -418,9 +507,11 @@ export async function writeBadge(params: BadgePatch): Promise<WriteOutcome> {
             rule,
             new Date(),
           );
+      const covers = await badgeCoverage(after);
       return {
         replaces,
         writes: after,
+        ...(covers ? { covers } : {}),
         newHolders: metric(
           holders.length,
           after.archived
@@ -473,7 +564,23 @@ export async function writeBadge(params: BadgePatch): Promise<WriteOutcome> {
           }
         }),
       );
-      return { before: plan.replaces, after: await stateOf(key) };
+      const written = await stateOf(key);
+      return {
+        before: plan.replaces,
+        after: written,
+        // A receipt without the drawing, which the caller has just sent and
+        // would otherwise pay to read back twice, and with the link to see it,
+        // which is the next thing it needs (the certificate write's answer).
+        answer: {
+          before: withoutArt(plan.replaces),
+          after: withoutArt(written),
+          ...badgeStickerPreviewLink({
+            badgeKey: key,
+            label: after.label,
+            origin: ctx.origin,
+          }),
+        },
+      };
     },
   });
 }

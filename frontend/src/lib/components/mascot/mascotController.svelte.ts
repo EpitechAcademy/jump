@@ -13,8 +13,9 @@
  * never at random, as every voice in Jump does (`pickLine`), so the first poke
  * of a day does not always open with the same one.
  *
- * Two ways to speak. A poke, a goodnight and a good morning answer the talent
- * at once, over whatever he was saying. Everything else he has to say (what he
+ * Two ways to speak. A poke, a goodnight, a good morning and a badge the
+ * talent asks about (`explain`) answer the talent at once, over whatever he
+ * was saying. Everything else he has to say (what he
  * says on arrival, a reaction to what the talent just did, #540) waits its
  * turn in a queue, one bubble after the other, so a reaction never cuts a
  * greeting short. A celebration takes him to the middle of the screen
@@ -38,6 +39,7 @@ import { typeset } from '#lib/domain/typography.ts';
 import {
   MASCOT_MOMENTS,
   fillLine,
+  type MascotBadgeMoment,
   sameMascotChoice,
   shownMascotLook,
   type MascotChoice,
@@ -49,10 +51,8 @@ import {
   type MascotVoice,
 } from '#lib/domain/mascot.ts';
 import {
-  SULK_POKES,
   isAsleep,
   nextPhase,
-  recentPokes,
   type MascotEvent,
   type MascotPhase,
 } from './mascotPhase';
@@ -62,8 +62,6 @@ import { putMascotToSleep, saveMascotLook } from './mascot.remote';
 export const DIVE_MS = 1800;
 export const EMERGE_MS = 1800;
 const REDUCED_DIVE_MS = 200;
-/** How long he sulks under the water before coming back on his own. */
-export const SULK_MS = 6000;
 /** How long a bubble stays: enough to read a short line twice. */
 export const BUBBLE_MS = 5000;
 /** The breath between two queued lines, so the second reads as a new one. */
@@ -83,6 +81,28 @@ const GREETED_KEY = 'epiduck:greeted';
 /** A line he is saying in the header, drawn by `MascotBubble`. */
 export type SpokenLine = { text: string; id: number; mood: MascotMood };
 
+/**
+ * What he is showing the talent: a line, or his joy without a word
+ * (`rejoice`). One value, so his bubble, his joy and his turning to the
+ * talent are all read off it and can never disagree: they were three states
+ * kept in step by hand, and a calm line said over a joyful one left his joy
+ * behind with no timer to end it, a duck beaming at the talent until a reload
+ * (QA, 28/11/2026).
+ */
+type Expression = { id: number; mood: MascotMood; text: string | null };
+
+/** A badge the talent clicked, and what the duck may say of it (#551). */
+export type BadgeQuestion = {
+  /** The badge's key: its lines rotate on it, click after click. */
+  key: string;
+  moment: MascotBadgeMoment;
+  /** Its live lines for that moment, in the order they were written. */
+  lines: readonly string[];
+  /** What he says with no line: the badge's condition, the PO's sentence. */
+  condition: string;
+  tokens: MascotTokenValues;
+};
+
 export type MascotControllerInit = {
   talentId: string;
   asleep: boolean;
@@ -101,14 +121,24 @@ export type MascotControllerInit = {
 };
 
 export class MascotController {
-  state = $state<MascotPhase>({ phase: 'awake' });
-  bubble = $state<SpokenLine | null>(null);
+  state = $state<MascotPhase>('awake');
+  #expression = $state<Expression | null>(null);
+  /** The line he is saying, if he is saying one. */
+  bubble = $derived<SpokenLine | null>(
+    this.#expression?.text == null
+      ? null
+      : {
+          text: this.#expression.text,
+          id: this.#expression.id,
+          mood: this.#expression.mood,
+        },
+  );
   /**
    * He is beaming, eyes squeezed in joy: for as long as he says good news, or
    * for a moment when he rejoices without a word. An id, so the header hops
    * once per joy and not once per render.
    */
-  joy = $state<number | null>(null);
+  joy = $derived(this.#expression?.mood === 'joy' ? this.#expression.id : null);
   /**
    * He is in the middle of the screen, drawn by a celebration (`enterStage`):
    * the header's duck steps out of sight meanwhile, so there is never two of
@@ -116,10 +146,17 @@ export class MascotController {
    */
   onStage = $state(false);
   /** He stops and turns to the talent while he speaks or beams. */
-  facingTalent = $derived(
-    (this.bubble !== null || this.joy !== null) && this.state.phase === 'awake',
-  );
-  asleep = $derived(isAsleep(this.state));
+  facingTalent = $derived(this.#expression !== null && this.state === 'awake');
+  /**
+   * Asleep, as the talent chose, which the sleep button shows: the choice,
+   * not where he is. He is under the water for it, except for a moment to
+   * answer what they asked (`explain`), and whatever ends that moment (his
+   * answer said, a celebration taking him) sends him back under (`#settle`).
+   * It was derived from where he is plus a flag for the answer, and only the
+   * answer's timer cleared the flag: a celebration or a refused save that
+   * cancelled the timer left him swimming with the button pressed.
+   */
+  asleep = $state(false);
   /** How the talent dressed him, an empty name being his own. */
   choice: MascotChoice;
   /** How he is drawn: the choice, with his own name if it was left empty. */
@@ -142,9 +179,12 @@ export class MascotController {
   heading: number | null = null;
 
   #init: MascotControllerInit;
-  #pokes: number[] = [];
   #pokeTurn = 0;
-  #bubbleId = 0;
+  /** How many times each badge was asked about, so its lines take turns. */
+  #badgeTurns = new Map<string, number>();
+  /** An answer he says once he is up, on the water and free. */
+  #pendingAnswer: { text: string; mood: MascotMood } | null = null;
+  #expressionId = 0;
   #arrived = false;
   /** The arrival line, until it is said or a celebration takes its place. */
   #arrival: MascotCue | null = null;
@@ -152,14 +192,14 @@ export class MascotController {
   /** The stage holding him, which alone may let him go (`enterStage`). */
   #stage: object | null = null;
   #queue: MascotCue[] = [];
-  #bubbleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Ends what he is showing: the one timer an expression has. */
+  #expressionTimer: ReturnType<typeof setTimeout> | undefined;
   #nextTimer: ReturnType<typeof setTimeout> | undefined;
   #phaseTimer: ReturnType<typeof setTimeout> | undefined;
-  #joyTimer: ReturnType<typeof setTimeout> | undefined;
   #lookSaver: LatestSaver<MascotChoice>;
   #sleepSaver: LatestSaver<boolean>;
   /** Where he was when the presses being saved began, to go back to it. */
-  #beforeSleepChange: MascotPhase = { phase: 'awake' };
+  #beforeSleepChange: MascotPhase = 'awake';
 
   constructor(init: MascotControllerInit) {
     this.#init = init;
@@ -184,29 +224,65 @@ export class MascotController {
     });
     this.look = $derived(shownMascotLook(this.choice));
     this.savingLook = $derived(this.#lookSaver.busy);
-    if (init.asleep) this.state = { phase: 'under', reason: 'sleep' };
+    this.asleep = init.asleep;
+    if (init.asleep) this.state = 'under';
   }
 
   get reducedMotion(): boolean {
     return prefersReducedMotion.current;
   }
 
-  /** The talent tapped him. */
-  poke(now = Date.now()): void {
-    if (this.state.phase !== 'awake' || this.onStage) return;
-    this.#pokes = recentPokes(this.#pokes, now);
-    if (this.#pokes.length >= SULK_POKES) {
-      this.#pokes = [];
-      this.#hideBubble();
-      this.#dispatch('sulk');
-      return;
-    }
+  /**
+   * The talent tapped him: he answers, each tap with the next line, however
+   * many in a row. Playing with him is what he is there for.
+   */
+  poke(): void {
+    if (this.state !== 'awake' || this.onStage) return;
     const lines = this.#init.voice().poke ?? [];
     if (lines.length === 0) return;
     const start = lines.indexOf(
       pickLine(lines, `${this.#init.talentId}:${this.#init.today}`),
     );
     this.#say(lines[(start + this.#pokeTurn++) % lines.length], 'poke');
+  }
+
+  /**
+   * The talent clicked a badge in their collection (#551): he says what it
+   * is, at once, over whatever he was saying, as he answers a poke. One of
+   * the badge's lines for the state it is in, taking turns click after click,
+   * or its condition when the PO wrote none.
+   *
+   * Asleep, he still answers: the talent asked him something, and sleep
+   * quiets what he does of his own accord, never his answer to what the
+   * talent did. He comes up, says it, and goes back under, and the stored
+   * preference is never touched. On his way up, he says it once he is on the
+   * water. On stage, the question goes unanswered: the stage is a
+   * celebration with its own words, and nothing waits behind it, not even a
+   * question asked just before it began (`enterStage`).
+   */
+  explain(question: BadgeQuestion): void {
+    if (this.onStage) return;
+    const answer = {
+      text: this.#spoken(this.#badgeLine(question), question.tokens),
+      mood: MASCOT_MOMENTS[question.moment].mood,
+    };
+    if (this.state === 'awake') {
+      this.#show(answer.text, answer.mood);
+      return;
+    }
+    this.#pendingAnswer = answer;
+    this.#dispatch('wake');
+  }
+
+  #badgeLine(question: BadgeQuestion): string {
+    const { lines, key } = question;
+    if (lines.length === 0) return question.condition;
+    const turn = this.#badgeTurns.get(key) ?? 0;
+    this.#badgeTurns.set(key, turn + 1);
+    const start = lines.indexOf(
+      pickLine(lines, `${this.#init.talentId}:${this.#init.today}:${key}`),
+    );
+    return lines[(start + turn) % lines.length];
   }
 
   /**
@@ -224,28 +300,30 @@ export class MascotController {
   /**
    * The sleep button: optimistic, saved in the order it was pressed
    * (`LatestSaver`, #552), and put back if the server refuses. He says
-   * goodnight only if he is in sight: sent to sleep while sulking under the
-   * water, he simply stays there, and a line with no duck under it would come
-   * from nowhere.
+   * goodnight or good morning as he goes, and only if he goes: woken while
+   * up to answer, or on his way up to, he stays where he is and the answer
+   * stays his, never cut short by a good morning to a talent he is already
+   * facing.
    */
   setAsleep(asleep: boolean): void {
     if (asleep === this.asleep) return;
+    this.asleep = asleep;
     if (!this.#sleepSaver.busy) this.#beforeSleepChange = this.state;
-    const inSight =
-      this.state.phase === 'awake' || this.state.phase === 'emerging';
-    this.#dispatch(asleep ? 'sleep' : 'wake');
-    if (!asleep || inSight) this.#sayMoment(asleep ? 'sleep' : 'wake');
+    if (this.#dispatch(asleep ? 'sleep' : 'wake')) {
+      this.#sayMoment(asleep ? 'sleep' : 'wake');
+    }
     this.#sleepSaver.push(asleep);
   }
 
   /**
    * The server refused the last press: back to what it stored, and on his way
    * again. Where he was before the presses, when that is what it stored, so a
-   * dive, a sulk or a way up he was in the middle of ends as it would have and
+   * dive or a way up he was in the middle of ends as it would have and
    * a refused request never leaves him stranded between two phases.
    */
   #sleepRefused(stored: boolean): void {
-    this.#hideBubble();
+    this.asleep = stored;
+    this.#quiet();
     const before = this.#beforeSleepChange;
     if (isAsleep(before) === stored) this.#enter(before);
     else this.#dispatch(stored ? 'sleep' : 'wake');
@@ -287,16 +365,14 @@ export class MascotController {
    * A hop of joy and no word: what he does when the page has already said it
    * in his name (a questionnaire he hosted thanks the talent itself, and a
    * second thanks from the header would be the same voice twice). Not while
-   * he is out of sight, asleep or on stage.
+   * he is out of sight, asleep or on stage. Over whatever he was saying, as a
+   * poke answers, and what is queued waits for it.
    */
   rejoice(): void {
-    if (this.state.phase !== 'awake' || this.onStage) return;
-    const id = ++this.#bubbleId;
-    this.joy = id;
-    clearTimeout(this.#joyTimer);
-    this.#joyTimer = setTimeout(() => {
-      if (this.joy === id) this.joy = null;
-    }, REJOICE_MS);
+    // Asleep is the talent's choice, not where he is: up only to answer
+    // them (`explain`), he is still asleep, and a hop would cut the answer.
+    if (this.asleep || this.state !== 'awake' || this.onStage) return;
+    this.#express({ text: null, mood: 'joy' }, REJOICE_MS);
   }
 
   /**
@@ -334,19 +410,33 @@ export class MascotController {
       this.#arrival = null;
     }
     this.#markArrived();
-    this.#hideBubble();
+    this.#quiet();
+    // A question he was on his way up to answer goes unanswered (`explain`).
+    this.#pendingAnswer = null;
     return () => {
       if (this.#stage !== stage) return;
       this.#stage = null;
       this.onStage = false;
-      this.#next();
+      this.#settle();
     };
+  }
+
+  /**
+   * He is free, on the water with nothing to show: back under if that is what
+   * the talent chose (he was only up to answer them), on to the next queued
+   * line otherwise. Every end of what held him comes here, so none of them
+   * can leave him up with the sleep button pressed.
+   */
+  #settle(): void {
+    if (this.#expression || this.onStage || this.state !== 'awake') return;
+    if (this.asleep) this.#dispatch('sleep');
+    else this.#next();
   }
 
   /** The next queued line, once he is on the water, free and in sight. */
   #next(): void {
-    if (this.bubble || this.onStage) return;
-    if (this.state.phase !== 'awake') return;
+    if (this.#expression || this.onStage) return;
+    if (this.state !== 'awake') return;
     clearTimeout(this.#nextTimer);
     const cue = this.#queue.shift();
     if (!cue) return;
@@ -399,26 +489,33 @@ export class MascotController {
   }
 
   #show(text: string, mood: MascotMood): void {
-    clearTimeout(this.#bubbleTimer);
-    const id = ++this.#bubbleId;
-    this.bubble = { text, mood, id };
-    if (mood === 'joy') this.joy = id;
-    this.#bubbleTimer = setTimeout(() => {
-      this.#hideBubble();
-      this.#nextTimer = setTimeout(() => this.#next(), BETWEEN_LINES_MS);
-    }, BUBBLE_MS);
+    this.#express({ text, mood }, BUBBLE_MS);
   }
 
-  #hideBubble(): void {
-    clearTimeout(this.#bubbleTimer);
-    if (this.joy === this.bubble?.id) this.joy = null;
-    this.bubble = null;
+  /** Shows `shown` over whatever he was showing, for `ms`. */
+  #express(shown: Omit<Expression, 'id'>, ms: number): void {
+    clearTimeout(this.#expressionTimer);
+    this.#expression = { ...shown, id: ++this.#expressionId };
+    this.#expressionTimer = setTimeout(() => {
+      this.#quiet();
+      // Up only to answer: back to the sleep the talent chose, at once. Awake
+      // by choice: a breath, then the next line.
+      if (this.asleep) this.#settle();
+      else this.#nextTimer = setTimeout(() => this.#next(), BETWEEN_LINES_MS);
+    }, ms);
   }
 
-  /** Moves him, if the event moves him at all. */
-  #dispatch(event: MascotEvent): void {
+  #quiet(): void {
+    clearTimeout(this.#expressionTimer);
+    this.#expression = null;
+  }
+
+  /** Moves him, if the event moves him at all, and says whether it did. */
+  #dispatch(event: MascotEvent): boolean {
     const next = nextPhase(this.state, event);
-    if (next !== this.state) this.#enter(next);
+    if (next === this.state) return false;
+    this.#enter(next);
+    return true;
   }
 
   /**
@@ -430,19 +527,26 @@ export class MascotController {
   #enter(next: MascotPhase): void {
     this.state = next;
     clearTimeout(this.#phaseTimer);
-    if (next.phase === 'awake') this.#next();
-    if (isAsleep(next)) this.#queue = [];
+    if (next === 'awake' && this.#pendingAnswer) {
+      const { text, mood } = this.#pendingAnswer;
+      this.#pendingAnswer = null;
+      this.#show(text, mood);
+    }
+    if (next === 'awake') this.#settle();
+    if (isAsleep(next)) {
+      this.#queue = [];
+      // Sent to sleep before he was up to answer: the question is gone with him.
+      this.#pendingAnswer = null;
+    }
     const dive = this.reducedMotion ? REDUCED_DIVE_MS : DIVE_MS;
     const emerge = this.reducedMotion ? REDUCED_DIVE_MS : EMERGE_MS;
-    if (next.phase === 'diving') {
+    if (next === 'diving') {
       this.#phaseTimer = setTimeout(() => this.#dispatch('dove'), dive);
-    } else if (next.phase === 'emerging') {
+    } else if (next === 'emerging') {
       this.#phaseTimer = setTimeout(() => this.#dispatch('emerged'), emerge);
-    } else if (next.phase === 'under' && next.reason === 'sulk') {
-      this.#phaseTimer = setTimeout(() => this.#dispatch('surface'), SULK_MS);
-    } else if (next.phase === 'under') {
+    } else if (next === 'under') {
       // Asleep: the goodnight leaves with him.
-      this.#hideBubble();
+      this.#quiet();
     }
   }
 }
