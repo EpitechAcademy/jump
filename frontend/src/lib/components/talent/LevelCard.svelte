@@ -16,21 +16,26 @@
 
 <script lang="ts">
   import { Card } from '#lib/components/ui/card/index.ts';
+  import * as Popover from '#lib/components/ui/popover/index.ts';
   import TitleCursor from '#lib/components/layout/TitleCursor.svelte';
   import LevelBadge from '#lib/components/talent/LevelBadge.svelte';
-  import { levelProgress, levelToNext } from '#lib/domain/xp.ts';
+  import { levelLadder, levelProgress, levelToNext } from '#lib/domain/xp.ts';
   import { cn } from '#lib/utils.ts';
 
   // A talent's Jump level at the head of Mon parcours: the badge, the level's
   // name and line, the bar, the XP earned and what is left to the next one,
-  // as the mockup draws it. The row of all five levels that once followed is
-  // gone: the PO found it weighed the page down, and the next level is
-  // already named beside the bar (#551). The total counts every XP, those
-  // earned outside an event too, which the journey below does not list. The
-  // home shows the level in its own card (`XpCard`).
+  // as the mockup draws it. The five levels are behind its « ? », in the
+  // mockup's own list: a talent asks once what the levels are, and a row of
+  // them on every visit weighed the page down (the PO, #551), while the next
+  // one is already named beside the bar. The « ? » sits by the level's name
+  // rather than by the page's title, where the mockup puts it: help is found
+  // beside what it explains. The total counts every XP, those earned outside
+  // an event too, which the journey below does not list. The home shows the
+  // level in its own card (`XpCard`).
   let { xp, class: className }: { xp: number; class?: string } = $props();
 
   const progress = $derived(levelProgress(xp));
+  const ladder = levelLadder();
   const fr = (n: number) => n.toLocaleString('fr-FR');
 </script>
 
@@ -43,11 +48,14 @@
       class="h-24 sm:h-26"
     />
     <div class="flex min-w-0 flex-[1_1_16rem] flex-col gap-3">
-      <div>
-        <h2 class="font-heading text-display-xl text-foreground">
-          {progress.level}<TitleCursor />
-        </h2>
-        <p class="mt-1 text-sm text-muted-foreground">{progress.tagline}</p>
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <h2 class="font-heading text-display-xl text-foreground">
+            {progress.level}<TitleCursor />
+          </h2>
+          <p class="mt-1 text-sm text-muted-foreground">{progress.tagline}</p>
+        </div>
+        {@render levels()}
       </div>
       <div
         class="h-2.5 w-full overflow-hidden rounded-full bg-muted"
@@ -76,3 +84,55 @@
     </div>
   </div>
 </Card>
+
+{#snippet levels()}
+  <Popover.Root>
+    <!-- A 44px target around the mockup's 36px circle. -->
+    <Popover.Trigger
+      class="group/help -m-1 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full"
+      aria-label="Les niveaux"
+    >
+      <span
+        class="flex size-9 items-center justify-center rounded-full border border-border font-mono text-sm font-bold text-foreground transition-ui group-hover/help:bg-muted group-data-[state=open]/help:bg-foreground group-data-[state=open]/help:text-background"
+        aria-hidden="true">?</span
+      >
+    </Popover.Trigger>
+    <Popover.Content
+      align="end"
+      class="w-80"
+      role="dialog"
+      aria-label="Les niveaux"
+    >
+      <p class="epi-overline text-muted-foreground">Les niveaux</p>
+      <ol class="mt-1.5">
+        {#each ladder as step (step.level)}
+          {@const reached = xp >= step.min}
+          <li
+            class="flex min-h-10 items-center gap-2.5 border-t border-border py-1.5"
+            aria-current={step.level === progress.level ? 'step' : undefined}
+          >
+            <LevelBadge
+              level={step.level}
+              tone={step.tone}
+              decorative
+              class={cn('h-6.5', !reached && 'opacity-25')}
+            />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <strong
+                class={cn(
+                  'text-sm',
+                  reached ? 'text-foreground' : 'text-muted-foreground',
+                )}>{step.level}</strong
+              >
+              <span class="text-xs text-muted-foreground">{step.tagline}</span>
+            </span>
+            <span
+              class="font-mono text-xs font-bold whitespace-nowrap text-foreground"
+              >{fr(step.min)} XP</span
+            >
+          </li>
+        {/each}
+      </ol>
+    </Popover.Content>
+  </Popover.Root>
+{/snippet}
