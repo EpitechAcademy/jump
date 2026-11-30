@@ -300,15 +300,18 @@ export class MascotController {
   /**
    * The sleep button: optimistic, saved in the order it was pressed
    * (`LatestSaver`, #552), and put back if the server refuses. He says
-   * goodnight or good morning as he goes.
+   * goodnight or good morning as he goes, and only if he goes: woken while
+   * up to answer, or on his way up to, he stays where he is and the answer
+   * stays his, never cut short by a good morning to a talent he is already
+   * facing.
    */
   setAsleep(asleep: boolean): void {
     if (asleep === this.asleep) return;
-    // Woken while up to answer: he stays up, and the answer stays said.
     this.asleep = asleep;
     if (!this.#sleepSaver.busy) this.#beforeSleepChange = this.state;
-    this.#dispatch(asleep ? 'sleep' : 'wake');
-    this.#sayMoment(asleep ? 'sleep' : 'wake');
+    if (this.#dispatch(asleep ? 'sleep' : 'wake')) {
+      this.#sayMoment(asleep ? 'sleep' : 'wake');
+    }
     this.#sleepSaver.push(asleep);
   }
 
@@ -366,7 +369,9 @@ export class MascotController {
    * poke answers, and what is queued waits for it.
    */
   rejoice(): void {
-    if (this.state !== 'awake' || this.onStage) return;
+    // Asleep is the talent's choice, not where he is: up only to answer
+    // them (`explain`), he is still asleep, and a hop would cut the answer.
+    if (this.asleep || this.state !== 'awake' || this.onStage) return;
     this.#express({ text: null, mood: 'joy' }, REJOICE_MS);
   }
 
@@ -505,10 +510,12 @@ export class MascotController {
     this.#expression = null;
   }
 
-  /** Moves him, if the event moves him at all. */
-  #dispatch(event: MascotEvent): void {
+  /** Moves him, if the event moves him at all, and says whether it did. */
+  #dispatch(event: MascotEvent): boolean {
     const next = nextPhase(this.state, event);
-    if (next !== this.state) this.#enter(next);
+    if (next === this.state) return false;
+    this.#enter(next);
+    return true;
   }
 
   /**

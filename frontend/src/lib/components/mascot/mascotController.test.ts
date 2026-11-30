@@ -478,7 +478,7 @@ describe('MascotController, asked about a badge', () => {
       talentId: 't1',
       asleep,
       choice: UNDRESSED,
-      voice: () => ({ poke: ['Coin !'] }),
+      voice: () => ({ poke: ['Coin !'], wake: ['Bonjour !'] }),
       tokens: () => ({ prenom: 'Lina' }),
       arrival: [],
       today: '2026-11-24',
@@ -600,13 +600,37 @@ describe('MascotController, asked about a badge', () => {
     expect(mascot.asleep).toBe(false);
   });
 
-  it('stays up when woken while answering', async () => {
+  // He is already facing the talent: a good morning would cut the answer
+  // short to greet someone he never left (review of #557).
+  it('stays up, still answering, when woken while answering', async () => {
     const mascot = sleepy(true);
     mascot.explain(addict);
     await after(EMERGE_MS);
+    const answer = mascot.bubble?.text;
     void mascot.setAsleep(false);
+    expect(mascot.bubble?.text).toBe(answer);
     await after(BUBBLE_MS + DIVE_MS);
     expect(mascot.state).toBe('awake');
     expect(putMascotToSleep).toHaveBeenCalledWith({ asleep: false });
+  });
+
+  it('says good morning when woken from under the water', () => {
+    const mascot = sleepy(true);
+    void mascot.setAsleep(false);
+    expect(mascot.state).toBe('emerging');
+    expect(mascot.bubble?.text).toMatch(/^Bonjour/);
+  });
+
+  // Asleep is the talent's choice: up only to answer, he does not hop for
+  // what the page already thanked them for, and the answer runs its time.
+  it('keeps answering when a questionnaire he hosted is sent meanwhile', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    const answer = mascot.bubble?.text;
+    mascot.rejoice();
+    await after(REJOICE_MS);
+    expect(mascot.bubble?.text).toBe(answer);
+    expect(mascot.state).toBe('awake');
   });
 });
