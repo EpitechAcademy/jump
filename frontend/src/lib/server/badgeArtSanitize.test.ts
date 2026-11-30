@@ -54,6 +54,19 @@ describe('what a drawing refuses, naming it', () => {
     ['a style attribute', '<circle r="3" style="fill:red"></circle>', 'style'],
     ['an id', '<circle id="c" r="3"></circle>', 'id'],
     ['a reference', '<circle r="3" fill="url(#g)"></circle>', 'fill'],
+    // Chrome reads a presentation attribute as CSS, so this is `url(...)`
+    // to it, and it fetched the address (review of #557).
+    [
+      'a reference spelled with a CSS escape',
+      '<circle r="3" fill="u\\72l(https://x.test/a.svg#p)"></circle>',
+      'fill="u\\72l(',
+    ],
+    ['a CSS function', '<circle r="3" stroke="var(--x)"></circle>', 'stroke'],
+    [
+      'a function in a transform that is not its own',
+      '<g transform="translate(2 2) url(#x)"><circle r="3"></circle></g>',
+      'transform',
+    ],
     [
       'a face the page does not load',
       '<text font-family="Comic Sans MS">A</text>',
@@ -66,6 +79,14 @@ describe('what a drawing refuses, naming it', () => {
     ],
   ])('refuses %s', (_name, art, named) => {
     expect(problemsOf(art)).toContain(named);
+  });
+
+  // The author is a model relaying to a human: a refused value says what its
+  // attribute takes, or the next attempt is the same one.
+  it('says what form a refused value takes', () => {
+    const problems = problemsOf('<circle r="3" fill="red;x"></circle>');
+    expect(problems).toContain('fill prend une couleur');
+    expect(problems).not.toContain('ne peuvent pas y figurer');
   });
 
   // Closing the frame is how a drawing would leave the SVG context and write
