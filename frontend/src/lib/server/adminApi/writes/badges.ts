@@ -386,7 +386,8 @@ async function linesOf(
  *
  * The row is locked before anything is counted: an award or a line inserted
  * meanwhile takes a key-share lock on it, so it either committed before and is
- * counted, or waits and then fails its foreign key. A line written between the
+ * counted, or waits and then fails its foreign key. A badge another call
+ * removed since the dry run is refused as not found. A line written between the
  * dry run and the lock makes the apply stale rather than vanish unseen, and no
  * award is ever deleted with the badge (`Badge_Award` Restricts onto it
  * besides).
@@ -417,7 +418,16 @@ async function removeBadge(
     },
     apply: async (plan) => {
       await prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SELECT 1 FROM "Badge_Definition" WHERE "key" = ${key} FOR UPDATE`;
+        // Gone already: another call removed it since the dry run. Refused
+        // by name, as a line naming it is (`badgeOfNewLine`), rather than
+        // left to fail the delete as an internal error.
+        const [locked] = await tx.$queryRaw<{ key: string }[]>`
+          SELECT "key" FROM "Badge_Definition" WHERE "key" = ${key} FOR UPDATE`;
+        if (!locked) {
+          throw new OperationRefusedError(
+            `Badge introuvable : ${key}. ${handleProvenanceFr('badgeKey')}`,
+          );
+        }
         const holders = await holdersOf(tx, key);
         if (holders > 0) {
           throw new OperationRefusedError(heldRefusal(before.label, holders));
