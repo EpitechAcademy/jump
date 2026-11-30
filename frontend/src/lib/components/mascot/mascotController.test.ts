@@ -546,6 +546,60 @@ describe('MascotController, asked about a badge', () => {
     expect(putMascotToSleep).not.toHaveBeenCalled();
   });
 
+  // The answer's timer was the only thing that sent him back: a celebration
+  // cancelling it left him swimming with the sleep button pressed, deaf to
+  // every reaction, until the next press stored "awake" over the talent's
+  // choice (review of #557).
+  it('goes back under once a celebration that took him mid-answer lets go', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    expect(mascot.bubble).not.toBeNull();
+
+    const release = mascot.enterStage();
+    expect(mascot.asleep).toBe(true);
+    release();
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+    expect(mascot.asleep).toBe(true);
+    expect(putMascotToSleep).not.toHaveBeenCalled();
+  });
+
+  it('leaves the question unanswered when a celebration takes him on his way up', async () => {
+    const mascot = sleepy(true);
+    mascot.explain(addict);
+    const release = mascot.enterStage();
+    await after(EMERGE_MS);
+    expect(mascot.bubble).toBeNull();
+
+    release();
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+  });
+
+  it('stays up, as the server says, when a sleep is refused while he answers', async () => {
+    let refuse = () => {};
+    putMascotToSleep.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          refuse = () => reject(new Error('refused'));
+        }),
+    );
+    const mascot = sleepy(false);
+    mascot.setAsleep(true);
+    await after(DIVE_MS);
+    mascot.explain(addict);
+    await after(EMERGE_MS);
+    expect(mascot.bubble?.mood).toBe('joy');
+
+    refuse();
+    await after(0);
+    expect(mascot.asleep).toBe(false);
+    await after(BUBBLE_MS + DIVE_MS);
+    expect(mascot.state).toBe('awake');
+    expect(mascot.asleep).toBe(false);
+  });
+
   it('stays up when woken while answering', async () => {
     const mascot = sleepy(true);
     mascot.explain(addict);

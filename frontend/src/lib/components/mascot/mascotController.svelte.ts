@@ -147,14 +147,16 @@ export class MascotController {
   onStage = $state(false);
   /** He stops and turns to the talent while he speaks or beams. */
   facingTalent = $derived(this.#expression !== null && this.state === 'awake');
-  /** Up from his sleep only to answer the talent, then back under. */
-  #answering = $state(false);
   /**
-   * Asleep, as the talent chose: under the water, or up for a moment to
-   * answer what they asked (`explain`), after which he goes back under. The
-   * sleep button reads this, so it stays pressed through the answer.
+   * Asleep, as the talent chose, which the sleep button shows: the choice,
+   * not where he is. He is under the water for it, except for a moment to
+   * answer what they asked (`explain`), and whatever ends that moment (his
+   * answer said, a celebration taking him) sends him back under (`#settle`).
+   * It was derived from where he is plus a flag for the answer, and only the
+   * answer's timer cleared the flag: a celebration or a refused save that
+   * cancelled the timer left him swimming with the button pressed.
    */
-  asleep = $derived(isAsleep(this.state) || this.#answering);
+  asleep = $state(false);
   /** How the talent dressed him, an empty name being his own. */
   choice: MascotChoice;
   /** How he is drawn: the choice, with his own name if it was left empty. */
@@ -222,6 +224,7 @@ export class MascotController {
     });
     this.look = $derived(shownMascotLook(this.choice));
     this.savingLook = $derived(this.#lookSaver.busy);
+    this.asleep = init.asleep;
     if (init.asleep) this.state = 'under';
   }
 
@@ -253,8 +256,9 @@ export class MascotController {
    * quiets what he does of his own accord, never his answer to what the
    * talent did. He comes up, says it, and goes back under, and the stored
    * preference is never touched. On his way up, he says it once he is on the
-   * water. On stage, the question goes unanswered: the
-   * stage is a celebration with its own words, and nothing waits behind it.
+   * water. On stage, the question goes unanswered: the stage is a
+   * celebration with its own words, and nothing waits behind it, not even a
+   * question asked just before it began (`enterStage`).
    */
   explain(question: BadgeQuestion): void {
     if (this.onStage) return;
@@ -267,10 +271,7 @@ export class MascotController {
       return;
     }
     this.#pendingAnswer = answer;
-    if (isAsleep(this.state)) {
-      this.#answering = true;
-      this.#dispatch('wake');
-    }
+    this.#dispatch('wake');
   }
 
   #badgeLine(question: BadgeQuestion): string {
@@ -304,7 +305,7 @@ export class MascotController {
   setAsleep(asleep: boolean): void {
     if (asleep === this.asleep) return;
     // Woken while up to answer: he stays up, and the answer stays said.
-    this.#answering = false;
+    this.asleep = asleep;
     if (!this.#sleepSaver.busy) this.#beforeSleepChange = this.state;
     this.#dispatch(asleep ? 'sleep' : 'wake');
     this.#sayMoment(asleep ? 'sleep' : 'wake');
@@ -318,6 +319,7 @@ export class MascotController {
    * a refused request never leaves him stranded between two phases.
    */
   #sleepRefused(stored: boolean): void {
+    this.asleep = stored;
     this.#quiet();
     const before = this.#beforeSleepChange;
     if (isAsleep(before) === stored) this.#enter(before);
@@ -404,12 +406,26 @@ export class MascotController {
     }
     this.#markArrived();
     this.#quiet();
+    // A question he was on his way up to answer goes unanswered (`explain`).
+    this.#pendingAnswer = null;
     return () => {
       if (this.#stage !== stage) return;
       this.#stage = null;
       this.onStage = false;
-      this.#next();
+      this.#settle();
     };
+  }
+
+  /**
+   * He is free, on the water with nothing to show: back under if that is what
+   * the talent chose (he was only up to answer them), on to the next queued
+   * line otherwise. Every end of what held him comes here, so none of them
+   * can leave him up with the sleep button pressed.
+   */
+  #settle(): void {
+    if (this.#expression || this.onStage || this.state !== 'awake') return;
+    if (this.asleep) this.#dispatch('sleep');
+    else this.#next();
   }
 
   /** The next queued line, once he is on the water, free and in sight. */
@@ -477,13 +493,10 @@ export class MascotController {
     this.#expression = { ...shown, id: ++this.#expressionId };
     this.#expressionTimer = setTimeout(() => {
       this.#quiet();
-      if (this.#answering) {
-        // Up only to answer: back to the sleep the talent chose.
-        this.#answering = false;
-        this.#dispatch('sleep');
-        return;
-      }
-      this.#nextTimer = setTimeout(() => this.#next(), BETWEEN_LINES_MS);
+      // Up only to answer: back to the sleep the talent chose, at once. Awake
+      // by choice: a breath, then the next line.
+      if (this.asleep) this.#settle();
+      else this.#nextTimer = setTimeout(() => this.#next(), BETWEEN_LINES_MS);
     }, ms);
   }
 
@@ -512,7 +525,7 @@ export class MascotController {
       this.#pendingAnswer = null;
       this.#show(text, mood);
     }
-    if (next === 'awake') this.#next();
+    if (next === 'awake') this.#settle();
     if (isAsleep(next)) {
       this.#queue = [];
       // Sent to sleep before he was up to answer: the question is gone with him.
