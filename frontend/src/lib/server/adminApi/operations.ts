@@ -738,7 +738,7 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   config_events: defineOperation({
-    description: `Every event of a périmètre, one row each: its id, its public and Salesforce names, its category, its campus, its dates, how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks, which dev-workspace sections are on, the feedback form attached to it, its configuration state, and both what is still unset and what actually stops it from being made visible. This is where an event id comes from. Filter by campus, school year, point of life or configuration state. Capped at ${EVENTS_LIST_LIMIT} rows; "truncated" tells you whether the cap was reached.`,
+    description: `Every event of a périmètre, one row each: its id, its public and Salesforce names, its category, its campus, its dates, how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks, which dev-workspace sections are on, the feedback form attached to it, its configuration state, and both what is still unset and what actually stops it from being made visible. This is where an event id comes from. Filter by campus, school year, point of life, configuration state or category. Capped at ${EVENTS_LIST_LIMIT} rows; "truncated" tells you whether the cap was reached.`,
     shape: {
       schoolYear,
       campus,
@@ -750,11 +750,18 @@ export const ADMIN_API_OPERATIONS = {
         .describe(
           'Keep only events in this configuration state: unconfigured (no section enabled), ready (configured but hidden), shown (activated: live in the dev workspace and for its talents and their parents), or to_prepare for anything not past that is not shown yet. Omit for every state.',
         ),
+      categoryKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `${handleDescribe('eventCategoryKey')} Keep only the events of this category, archived or not. Omit for every event, with a category or without.`,
+        ),
     },
-    run: async ({ status, state, since: at, ...scope }) =>
+    run: async ({ status, state, categoryKey, since: at, ...scope }) =>
       getEventsConfigList(
         await resolveScope(scope),
-        { status, state },
+        { status, state, categoryKey },
         sinceFilter(at),
       ),
   }),

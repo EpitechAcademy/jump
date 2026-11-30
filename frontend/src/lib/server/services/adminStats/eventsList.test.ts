@@ -18,9 +18,13 @@ vi.mock('#lib/server/services/events.ts', () => ({
 }));
 
 const participationGroupBy = vi.fn();
+const categoryFindMany = vi.fn();
 vi.mock('#lib/server/db.ts', () => ({
   prisma: {
     participation: { groupBy: (args: unknown) => participationGroupBy(args) },
+    eventConfig_Category: {
+      findMany: (args: unknown) => categoryFindMany(args),
+    },
   },
 }));
 
@@ -59,6 +63,9 @@ function event(over: Partial<AdminEventVM> = {}): AdminEventVM {
 beforeEach(() => {
   listAdminEvents.mockReset();
   participationGroupBy.mockReset().mockResolvedValue([]);
+  categoryFindMany
+    .mockReset()
+    .mockResolvedValue([{ key: 'stage' }, { key: 'stage-troisieme' }]);
 });
 
 describe('getEventsConfigList', () => {
@@ -160,6 +167,25 @@ describe('getEventsConfigList', () => {
     const answer = await getEventsConfigList({}, { status: 'ongoing' });
 
     expect(answer.list.value.map((row) => row.eventId)).toEqual(['now']);
+  });
+
+  // What an admin reaches for to move one format into a category of its own:
+  // the stages, among hundreds of events, before a badge is written on them.
+  it('filters on the category, and refuses one that does not exist', async () => {
+    const category = (key: string) => ({ key, label: key }) as never;
+    listAdminEvents.mockResolvedValue([
+      event({ id: 'seconde', category: category('stage') }),
+      event({ id: 'troisieme', category: category('stage-troisieme') }),
+      event({ id: 'none', category: null }),
+    ]);
+
+    const answer = await getEventsConfigList({}, { categoryKey: 'stage' });
+    expect(answer.list.value.map((row) => row.eventId)).toEqual(['seconde']);
+    expect(answer.filters.category).toBe('stage');
+
+    await expect(
+      getEventsConfigList({}, { categoryKey: 'stages' }),
+    ).rejects.toThrow('Les clés existantes sont : stage, stage-troisieme.');
   });
 
   // Two lists a reader compares: what is unset, and what actually blocks. A
