@@ -34,6 +34,7 @@ import { getContext, setContext } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 import { toast } from 'svelte-sonner';
 import { LatestSaver } from '#lib/latestSaver.svelte.ts';
+import type { CollectedBadge } from '#lib/domain/badges.ts';
 import { pickLine } from '#lib/domain/pickLine.ts';
 import { typeset } from '#lib/domain/typography.ts';
 import {
@@ -102,6 +103,21 @@ export type BadgeQuestion = {
   condition: string;
   tokens: MascotTokenValues;
 };
+
+/**
+ * The question a badge of the collection asks him, in the state it is in for
+ * this talent: the one place a `CollectedBadge` becomes what he answers, for
+ * every surface that shows one.
+ */
+export function badgeQuestionOf(badge: CollectedBadge): BadgeQuestion {
+  return {
+    key: badge.key,
+    moment: badge.earnedOn ? 'badgeEarned' : 'badgeToEarn',
+    lines: badge.lines,
+    condition: badge.condition,
+    tokens: { badge: badge.label, date: badge.earnedOn ?? undefined },
+  };
+}
 
 export type MascotControllerInit = {
   talentId: string;
@@ -263,7 +279,7 @@ export class MascotController {
   explain(question: BadgeQuestion): void {
     if (this.onStage) return;
     const answer = {
-      text: this.#spoken(this.#badgeLine(question), question.tokens),
+      text: this.badgeLineFor(question),
       mood: MASCOT_MOMENTS[question.moment].mood,
     };
     if (this.state === 'awake') {
@@ -274,15 +290,24 @@ export class MascotController {
     this.#dispatch('wake');
   }
 
-  #badgeLine(question: BadgeQuestion): string {
+  /**
+   * What he says of a badge, its tokens filled: one of the badge's lines for
+   * the state it is in, or its condition when the PO wrote none, so he always
+   * has something to say of a badge. The lines take turns each time one is
+   * asked for, whoever asks, so a badge is never explained twice running with
+   * the same words.
+   */
+  badgeLineFor(question: BadgeQuestion): string {
     const { lines, key } = question;
-    if (lines.length === 0) return question.condition;
+    if (lines.length === 0) {
+      return this.#spoken(question.condition, question.tokens);
+    }
     const turn = this.#badgeTurns.get(key) ?? 0;
     this.#badgeTurns.set(key, turn + 1);
     const start = lines.indexOf(
       pickLine(lines, `${this.#init.talentId}:${this.#init.today}:${key}`),
     );
-    return lines[(start + turn) % lines.length];
+    return this.#spoken(lines[(start + turn) % lines.length], question.tokens);
   }
 
   /**

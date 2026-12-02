@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '#lib/server/db.ts';
 import type { DateKey } from '#lib/domain/planningTime.ts';
 import {
@@ -7,6 +8,52 @@ import {
   type CollectedBadge,
 } from '#lib/domain/badges.ts';
 import { liveMascotLineWhere } from '#lib/server/services/mascotService.ts';
+
+/**
+ * What a badge row carries for one talent: what draws it, what the duck may
+ * say of it on `today`, and the day this talent earned it, if they did.
+ */
+function collectedBadgeSelect(talentId: string, today: DateKey) {
+  return {
+    key: true,
+    label: true,
+    condition: true,
+    art: true,
+    awards: { where: { talentId }, select: { awardedAt: true } },
+    lines: {
+      where: liveMascotLineWhere(today),
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: { momentKey: true, text: true },
+    },
+  } satisfies Prisma.Badge_DefinitionSelect;
+}
+
+type CollectedBadgeRow = Prisma.Badge_DefinitionGetPayload<{
+  select: ReturnType<typeof collectedBadgeSelect>;
+}>;
+
+/**
+ * A badge as a talent's screen shows it, in the state it is in for them, with
+ * the duck's lines for that state and no other: the one place a row becomes
+ * what the collection and the duck read.
+ */
+function collectedBadgeOf(
+  row: CollectedBadgeRow,
+  timeZone: string,
+): CollectedBadge {
+  const award = row.awards[0];
+  const moment = award ? 'badgeEarned' : 'badgeToEarn';
+  return {
+    key: row.key,
+    label: row.label,
+    condition: row.condition,
+    art: row.art,
+    earnedOn: award ? badgeEarnedMonth(award.awardedAt, timeZone) : null,
+    lines: row.lines
+      .filter((line) => line.momentKey === moment)
+      .map((line) => line.text),
+  };
+}
 
 /**
  * A talent's Epidex on Mon parcours (#551): every live badge, earned or still
@@ -34,36 +81,14 @@ export async function loadBadgeCollection(
     },
     orderBy: [{ createdAt: 'asc' }, { key: 'asc' }],
     select: {
-      key: true,
-      label: true,
-      condition: true,
+      ...collectedBadgeSelect(talentId, today),
       groupKey: true,
-      art: true,
-      awards: { where: { talentId }, select: { awardedAt: true } },
-      lines: {
-        where: liveMascotLineWhere(today),
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        select: { momentKey: true, text: true },
-      },
     },
   });
 
   const badges = rows
     .sort((a, b) => badgeGroupRank(a.groupKey) - badgeGroupRank(b.groupKey))
-    .map((row): CollectedBadge => {
-      const award = row.awards[0];
-      const moment = award ? 'badgeEarned' : 'badgeToEarn';
-      return {
-        key: row.key,
-        label: row.label,
-        condition: row.condition,
-        art: row.art,
-        earnedOn: award ? badgeEarnedMonth(award.awardedAt, timeZone) : null,
-        lines: row.lines
-          .filter((line) => line.momentKey === moment)
-          .map((line) => line.text),
-      };
-    });
+    .map((row) => collectedBadgeOf(row, timeZone));
   return {
     badges,
     earned: badges.filter((badge) => badge.earnedOn !== null).length,

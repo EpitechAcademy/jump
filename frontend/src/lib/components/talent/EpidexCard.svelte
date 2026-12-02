@@ -1,7 +1,10 @@
 <script lang="ts">
   import { Card } from '#lib/components/ui/card/index.ts';
   import BadgeSticker from '#lib/components/talent/BadgeSticker.svelte';
-  import { useMascot } from '#lib/components/mascot/mascotController.svelte.ts';
+  import {
+    badgeQuestionOf,
+    useMascot,
+  } from '#lib/components/mascot/mascotController.svelte.ts';
   import type { BadgeCollection } from '#lib/domain/badges.ts';
   import { cn } from '#lib/utils.ts';
 
@@ -18,13 +21,7 @@
   const mascot = useMascot();
 
   function ask(badge: BadgeCollection['badges'][number]) {
-    mascot()?.explain({
-      key: badge.key,
-      moment: badge.earnedOn ? 'badgeEarned' : 'badgeToEarn',
-      lines: badge.lines,
-      condition: badge.condition,
-      tokens: { badge: badge.label, date: badge.earnedOn ?? undefined },
-    });
+    mascot()?.explain(badgeQuestionOf(badge));
   }
 </script>
 
