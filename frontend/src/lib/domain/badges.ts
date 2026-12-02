@@ -38,25 +38,13 @@ type BadgeCounter = {
   definition: string;
   /** The filters a rule on this counter may carry. */
   filters: readonly BadgeFilter[];
-  /** What reaching it rewards (`BadgeReward`). */
-  rewards: BadgeReward;
 };
-
-/**
- * What a counter rewards: something the talent did, or coming to Jump. Every
- * counter says which, because the two are never told the same way: opening
- * the app is not an achievement (`mascot.md`), so nothing that celebrates an
- * effort may celebrate a visit. Declared on the counter rather than on the
- * badge, where a rule on the run of days could be written as an effort.
- */
-export type BadgeReward = 'effort' | 'visit';
 
 /**
  * The counters a badge rule may name: a closed catalogue, because each is a
  * query somebody wrote and checked against the rest of Jump. A badge on one of
  * them needs no development; a new counter is one entry here and its query in
- * `services/badgeAwards.ts`, made when a badge needs it (#448). It says what
- * reaching it rewards, and only the run of days rewards a visit.
+ * `services/badgeAwards.ts`, made when a badge needs it (#448).
  *
  * Nothing is collected for a counter: each reads facts Jump already holds,
  * the run of days included (#447).
@@ -66,7 +54,6 @@ export const BADGE_COUNTERS = {
     label: 'XP total',
     definition: "Le total d'XP du talent, tous gains confondus.",
     filters: [],
-    rewards: 'effort',
   },
   enrolments: {
     label: 'Inscriptions',
@@ -75,7 +62,6 @@ export const BADGE_COUNTERS = {
       `${VISIBLE_PARTICIPATION_DEFINITION}. ` +
       'Les filtres événements, catégories et période ne retiennent que les événements qui y répondent.',
     filters: ['events', 'categories', 'period'],
-    rewards: 'effort',
   },
   attended: {
     label: 'Événements où le talent est venu',
@@ -84,7 +70,6 @@ export const BADGE_COUNTERS = {
       `${ATTENDED_DEFINITION}. ` +
       'Les filtres événements, catégories et période ne retiennent que les événements qui y répondent.',
     filters: ['events', 'categories', 'period'],
-    rewards: 'effort',
   },
   finishedActivities: {
     label: 'Activités finalisées',
@@ -92,7 +77,6 @@ export const BADGE_COUNTERS = {
       "Le nombre d'activités que le talent a terminées, toutes leurs étapes validées. " +
       "Le filtre domaines ne retient que les activités rangées dans l'un d'eux, archivé ou non.",
     filters: ['domains'],
-    rewards: 'effort',
   },
   dailyFirstPlaces: {
     label: 'Premières places au jeu du jour',
@@ -101,7 +85,6 @@ export const BADGE_COUNTERS = {
       'celui de son campus, ou le classement de tous les campus quand aucun campus ne lui était encore rattaché. ' +
       'Une première place dépassée plus tard dans la journée compte toujours, comme le bonus d’XP qu’elle a rapporté.',
     filters: [],
-    rewards: 'effort',
   },
   signInStreak: {
     label: "Jours de connexion d'affilée",
@@ -109,14 +92,12 @@ export const BADGE_COUNTERS = {
       "La série en cours de jours d'affilée où le talent a ouvert Jump, comptés dans le fuseau de son campus. " +
       'Le badge est obtenu le jour où la série atteint le seuil et reste obtenu quand elle repart à zéro.',
     filters: [],
-    rewards: 'visit',
   },
   questionnaires: {
     label: 'Questionnaires remplis',
     definition:
       'Le nombre de questionnaires que le talent a envoyés depuis son espace, animés par son canard. Une réponse publique, envoyée sans compte, ne compte pas.',
     filters: [],
-    rewards: 'effort',
   },
 } as const satisfies Record<string, BadgeCounter>;
 
@@ -128,17 +109,6 @@ export const BADGE_COUNTER_KEYS = Object.keys(
 
 export function isBadgeCounterKey(key: string): key is BadgeCounterKey {
   return Object.hasOwn(BADGE_COUNTERS, key);
-}
-
-/**
- * What a badge on `counterKey` rewards. A key the catalogue no longer holds
- * (a counter retired in code) reads as a visit: the quiet answer, for a badge
- * the code can no longer vouch for as an effort.
- */
-export function badgeRewardOf(counterKey: string): BadgeReward {
-  return isBadgeCounterKey(counterKey)
-    ? BADGE_COUNTERS[counterKey].rewards
-    : 'visit';
 }
 
 /** One badge as the talent's collection draws it, and as the duck explains it. */
@@ -155,15 +125,19 @@ export type CollectedBadge = {
   lines: string[];
 };
 
-/**
- * A badge a talent earned and has not been told of (#556), with what its
- * counter rewards: what decides how the duck tells them.
- */
-export type OwedBadge = { badge: CollectedBadge; rewards: BadgeReward };
+/** How full a talent's collection is: the badges they hold, of those it shows. */
+export type BadgeCount = { earned: number; total: number };
 
 /**
- * What heads the announcement of `count` badges, wherever the duck makes it:
- * over the stickers on his stage, in his bubble, and for a screen reader.
+ * The badges a talent earned and has not been told of (#556), in the
+ * collection's order, and how full that collection is with them in it: what
+ * their announcement counts up to.
+ */
+export type OwedBadges = { badges: CollectedBadge[]; collection: BadgeCount };
+
+/**
+ * What heads the announcement of `count` badges: over the stickers on the
+ * duck's stage, and for a screen reader.
  */
 export function newBadgesHeading(count: number): string {
   return count === 1 ? 'Nouveau badge' : `${count} nouveaux badges`;

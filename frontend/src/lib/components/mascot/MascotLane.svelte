@@ -91,16 +91,6 @@
   let lookingAround = false;
   let bubbleAlign = $state<'start' | 'center' | 'end'>('center');
 
-  /** What a screen reader hears of his bubble: what it is about, then his line. */
-  let spoken = $derived.by(() => {
-    const bubble = mascot?.bubble;
-    if (!bubble) return '';
-    const about = bubble.badges
-      ? `${bubble.badges.heading} : ${bubble.badges.names}.`
-      : '';
-    return [about, bubble.text ?? ''].filter(Boolean).join(' ');
-  });
-
   let phase = $derived(mascot?.state ?? 'awake');
   let front = $derived(
     phase === 'awake' && (mascot?.facingTalent || idleFront),
@@ -530,23 +520,7 @@
                 : 'left-1/2 -translate-x-1/2'}"
           >
             <MascotBubble size="sm" tailAt={bubbleAlign} class="text-center">
-              <!-- Badges he tells of (`tell`): what they are, then his line,
-                   as his stage puts what is won before what he says of it. -->
-              {#if mascot.bubble.badges}
-                <span class="block epi-overline text-muted-foreground">
-                  {mascot.bubble.badges.heading}
-                </span>
-                <span
-                  class="block font-heading text-display-s font-normal text-foreground"
-                >
-                  {mascot.bubble.badges.names}
-                </span>
-              {/if}
-              {#if mascot.bubble.text}
-                <span class={mascot.bubble.badges ? 'mt-1 block' : ''}>
-                  {mascot.bubble.text}
-                </span>
-              {/if}
+              {mascot.bubble.text}
             </MascotBubble>
           </div>
         {/key}
@@ -554,7 +528,7 @@
     </div>
     <!-- One live region for everything he says, so a screen reader hears each
          line once; the drawn bubble is for the eyes. -->
-    <p class="sr-only" aria-live="polite">{spoken}</p>
+    <p class="sr-only" aria-live="polite">{mascot.bubble?.text ?? ''}</p>
   </div>
 {/if}
 

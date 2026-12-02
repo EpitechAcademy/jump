@@ -102,9 +102,7 @@ export async function purgeE2eData(): Promise<void> {
   await prisma.feedback_Form.deleteMany({ where: { id: E2E.feedbackFormId } });
 }
 
-const E2E_BADGE_KEYS = [...E2E.badges.efforts, E2E.badges.visit].map(
-  (badge) => badge.key,
-);
+const E2E_BADGE_KEYS = E2E.badges.map((badge) => badge.key);
 
 /** A day `offset` days from today on the campus clock, stored as the sync does. */
 function campusDay(offset: number): { date: Date; endDate: Date } {
@@ -488,20 +486,12 @@ export async function seedE2eData(): Promise<void> {
       },
     },
   });
-  const badgeRows = [
-    ...E2E.badges.efforts.map((badge) => ({
-      ...badge,
-      condition: 'Terminer 999 activités',
-      counterKey: 'finishedActivities',
-    })),
-    { ...E2E.badges.visit, counterKey: 'signInStreak' },
-  ];
-  for (const [index, badge] of badgeRows.entries()) {
+  for (const [index, badge] of E2E.badges.entries()) {
     await prisma.badge_Definition.create({
       data: {
         key: badge.key,
         label: badge.label,
-        condition: badge.condition,
+        condition: 'Atteindre 999',
         groupKey: 'succes',
         // A drawing `screenBadgeArt` stores as written.
         art: '<circle cx="40" cy="40" r="36" fill="#013afb" stroke="#ffffff" stroke-width="5"></circle>',

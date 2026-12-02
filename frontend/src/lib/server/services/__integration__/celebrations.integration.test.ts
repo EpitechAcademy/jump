@@ -8,6 +8,8 @@ import {
   markCelebrationsPlayed,
 } from '#lib/server/talent/celebrations.ts';
 import { ackOf } from '#lib/domain/celebrations.ts';
+import { toDateKey } from '#lib/domain/planningTime.ts';
+import { loadBadgeCollection } from '#lib/server/talent/badgeCollection.ts';
 import { callAs } from '#lib/testing/kitRemote.ts';
 import { assertTestDatabase } from './testDatabase';
 
@@ -217,10 +219,9 @@ describe('the level celebration (integration)', () => {
 
 /**
  * A badge earned is announced once (#556): owed from the moment it is awarded,
- * on the stage when it rewards an effort and in the duck's bubble when it
- * rewards a visit, with what the duck says of it in the collection, and
- * marked for the badges a page showed and no other. An admin looking through
- * the session marks nothing.
+ * whatever its counter, with what the duck says of it in the collection and
+ * the count that collection shows, and marked for the badges a page showed
+ * and no other. An admin looking through the session marks nothing.
  */
 describe('the announcement of an earned badge (integration)', () => {
   const stamp = Date.now();
@@ -302,6 +303,15 @@ describe('the announcement of an earned badge (integration)', () => {
       noCookies,
       TZ,
     );
+  /** The count « Mon Epidex » shows this talent. */
+  const epidexCount = async (id: string) => {
+    const { earned, badges } = await loadBadgeCollection(
+      id,
+      toDateKey(new Date(), TZ),
+      TZ,
+    );
+    return { earned, total: badges.length };
+  };
   const seen = async (talentId: string, badgeKey: string) =>
     (
       await prisma.badge_Award.findUniqueOrThrow({
@@ -329,6 +339,7 @@ describe('the announcement of an earned badge (integration)', () => {
             lines: ['Bravo pour solo !'],
           },
         ],
+        collection: await epidexCount(id),
         key: `badges:${key}`,
         ack: { badges: [key] },
       },
@@ -343,33 +354,31 @@ describe('the announcement of an earned badge (integration)', () => {
     expect(await seen(id, key)).toEqual(told);
   });
 
-  it('announces several badges in one scene, an archived one its holder keeps among them, and only says the ones a visit earned', async () => {
+  it('announces several badges in one scene, whatever earned them, an archived one its holder keeps among them', async () => {
     const id = await talent();
     const first = await badge('premier');
     const kept = await badge('garde', { archived: true });
+    // Coming back is announced like the rest, and so is a badge on a counter
+    // the code no longer holds: an award is a fact whatever counted it.
     const streak = await badge('serie', { counterKey: 'signInStreak' });
     const retired = await badge('retire', { counterKey: 'compteur-retire' });
-    for (const key of [first, kept, streak, retired]) await award(id, key);
+    const keys = [first, kept, streak, retired];
+    for (const key of keys) await award(id, key);
 
     const owed = await pending(id);
-    // Coming to Jump is not celebrated, nor is a badge on a counter the code
-    // no longer holds: both are told in the duck's bubble, never on stage.
+    const collection = await epidexCount(id);
+    expect(collection.earned).toBe(4);
     expect(owed).toEqual([
       expect.objectContaining({
         kind: 'badges',
         badges: [
           expect.objectContaining({ key: first, lines: [] }),
-          expect.objectContaining({ key: kept }),
+          ...[kept, streak, retired].map((key) =>
+            expect.objectContaining({ key }),
+          ),
         ],
-        ack: { badges: [first, kept] },
-      }),
-      expect.objectContaining({
-        kind: 'badgeNotice',
-        badges: [
-          expect.objectContaining({ key: streak }),
-          expect.objectContaining({ key: retired }),
-        ],
-        ack: { badges: [streak, retired] },
+        collection,
+        ack: { badges: keys },
       }),
     ]);
 

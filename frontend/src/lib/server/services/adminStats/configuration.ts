@@ -96,7 +96,6 @@ import {
   BADGE_COUNTERS,
   BADGE_FILTERS,
   badgeGroupRank,
-  type BadgeReward,
 } from '#lib/domain/badges.ts';
 import {
   BADGE_STATE_SELECT,
@@ -1121,7 +1120,6 @@ export type BadgeCounterRow = {
   label: string;
   definition: string;
   filters: string[];
-  rewards: BadgeReward;
 };
 
 /**
@@ -1190,15 +1188,12 @@ export async function getBadges(
         label: BADGE_COUNTERS[key].label,
         definition: BADGE_COUNTERS[key].definition,
         filters: [...BADGE_COUNTERS[key].filters],
-        rewards: BADGE_COUNTERS[key].rewards,
       })),
-      `Les compteurs qu'une règle de badge peut nommer, chacun avec ce qu'il compte pour un talent (« definition »), les filtres qu'il accepte (« filters ») : ${Object.entries(
+      `Les compteurs qu'une règle de badge peut nommer, chacun avec ce qu'il compte pour un talent (« definition ») et les filtres qu'il accepte (« filters ») : ${Object.entries(
         BADGE_FILTERS,
       )
         .map(([key, label]) => `« ${key} » (${label})`)
-        .join(
-          ', ',
-        )}, et ce que l'atteindre récompense (« rewards ») : « effort », quelque chose que le talent a fait, que son canard lui annonce sur sa scène, ou « visit », être venu sur Jump, qu'il lui dit seulement dans sa bulle. « counter » est la clé que prend write_badge.`,
+        .join(', ')}. « counter » est la clé que prend write_badge.`,
     ),
     badges: metric(
       badges,

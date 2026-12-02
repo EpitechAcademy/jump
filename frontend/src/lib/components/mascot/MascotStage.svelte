@@ -14,14 +14,13 @@
       and the new level's badge comes out of it with confetti and a second
       hop; then his one line, the level's;
     - a level reached by XP with no celebration of its own is revealed alone;
-    - the badges earned are stuck above him, one sheet whatever their number
-      (`StageBadges`), a scene with nothing of the amount's in it: no count,
-      no bar, no confetti. Alone, a badge gets the line he says of it in the
-      collection; several get one line for the lot.
-  A badge that rewards a visit is no celebration and never plays here: the
-  stage takes it with the rest, since it is where a page hands over what the
-  duck owes, marks it with the rest, and gives it to him to say in the
-  header's bubble once the scenes are over (`tell`).
+    - the badges earned are stuck above him, one scene whatever their number
+      (`StageBadges`), with nothing of the amount's in it: no bar, no
+      confetti. Each has its moment: he looks up at its silhouette, its
+      sticker lands and he hops, its name follows, and the count of the
+      talent's collection goes up by one. Several then gather on one sheet.
+      Alone, a badge gets the line he says of it in the collection; several
+      get one line for the lot.
   The bar is never shown without the amount filling it: alone, it read as a
   page loading. And an amount and the level it reached are one gesture, not
   two scenes and two lines in a row. Everything said at once was read as
@@ -50,8 +49,8 @@
   before it plays (`ackCelebrations`), so leaving mid-animation never replays
   it, and under an admin's impersonation that mark is skipped server-side.
 
-  Less motion asked: no confetti, no hop, no count-up and no flight back; what
-  appears fades.
+  Less motion asked: no confetti, no hop, no count-up, no look up and no
+  flight back; what appears fades.
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
@@ -68,17 +67,19 @@
     keepingBadges,
     levelKey,
     type BadgeCelebration,
-    type BadgeNotice,
     type Celebration,
-    type Owed,
     type ReachedLevel,
   } from '#lib/domain/celebrations.ts';
   import EpiDuck, { STAGE_ATLAS_URL } from './EpiDuck.svelte';
   import MascotBubble from './MascotBubble.svelte';
+  import { newBadgesHeading } from '#lib/domain/badges.ts';
   import StageBadges, {
     BADGE_GHOST_MS,
+    BADGE_HOLD_MS,
     BADGE_STICK_MS,
+    badgeReveals,
     badgeSpreadMs,
+    type BadgeBeat,
   } from './StageBadges.svelte';
   import { badgeQuestionOf, useMascot } from './mascotController.svelte.ts';
   import { ackCelebrations } from './celebrations.remote';
@@ -88,7 +89,7 @@
     preload = false,
   }: {
     /** What the page load found owed; new items arrive on revalidation. */
-    pending?: Owed[];
+    pending?: Celebration[];
     /** Fetch the large duck now: the page is about to `play()` one. */
     preload?: boolean;
   } = $props();
@@ -119,18 +120,24 @@
 
   let look = $derived(mascot?.look ?? DEFAULT_MASCOT_LOOK);
 
+  /** Where his pupils go when he looks up at what is above him. */
+  const LOOKING_UP = { x: 0, y: -1 };
+
   let current = $state<Celebration | null>(null);
   /** The level on screen once revealed, in place of the amount and its bar. */
   let revealed = $state<ReachedLevel | null>(null);
   let barRatio = $state(0);
+  /** Of the badges on stage: the beat shown, and how many are stuck so far. */
+  let badgeBeat = $state<BadgeBeat>(0);
+  let counted = $state(0);
+  /** He is looking up at a badge's silhouette, about to be stuck. */
+  let watching = $state(false);
   let line = $state<string | null>(null);
   /** He is flying back to the header: the stage fades away around him. */
   let landing = $state(false);
   let duck = $state<HTMLDivElement>();
 
   const queue: Celebration[] = [];
-  /** What he says in the header once the scenes are over, never on stage. */
-  const notices: BadgeNotice[] = [];
   let running = false;
   let skip: (() => void) | null = null;
   /** Fired when the page goes: every beat still waiting is abandoned. */
@@ -147,9 +154,9 @@
   const seen = new Set<string>();
 
   /** The items of `owed` this page has not taken yet. */
-  function fresh(owed: readonly Owed[]): Owed[] {
-    return owed.flatMap((item): Owed[] => {
-      if (item.kind === 'badges' || item.kind === 'badgeNotice') {
+  function fresh(owed: readonly Celebration[]): Celebration[] {
+    return owed.flatMap((item): Celebration[] => {
+      if (item.kind === 'badges') {
         const left = keepingBadges(item, (badge) => once(badgeKeyOf(badge)));
         return left ? [left] : [];
       }
@@ -187,28 +194,15 @@
    * those items and no other (`ackOf`), so leaving mid-animation never replays
    * them and nothing left out is marked. A mark that fails to land is logged:
    * the celebration is then owed again, and plays on the next page.
-   *
-   * What he only says (`BadgeNotice`) is marked with the rest and waits for
-   * the scenes to end: said at once, it would be cut short by the stage
-   * taking him a moment later.
    */
-  export function play(owed: readonly Owed[]): void {
+  export function play(owed: readonly Celebration[]): void {
     const items = fresh(owed);
     if (items.length === 0) return;
     ackCelebrations(ackOf(items)).catch((err: unknown) => {
       console.error('[mascot] celebrations not marked played:', err);
     });
-    for (const item of items) {
-      if (item.kind === 'badgeNotice') notices.push(item);
-      else queue.push(item);
-    }
-    if (queue.length > 0 || running) void run();
-    else tellNotices();
-  }
-
-  /** Hands him what he has to say in the header, now that he is free to. */
-  function tellNotices(): void {
-    for (const notice of notices.splice(0)) mascot?.tell(notice.badges);
+    queue.push(...items);
+    void run();
   }
 
   /**
@@ -276,10 +270,8 @@
       landing = false;
       release?.();
       release = null;
+      watching = false;
       running = false;
-      // Also when the page went mid-scene: he outlives it, and says it on
-      // the next one, since it is already marked.
-      tellNotices();
     }
   }
 
@@ -320,17 +312,40 @@
   }
 
   /**
-   * The badges are stuck above him, and he hops as the first one lands; then
-   * his line, once the last has landed. In place of whatever stood there: a
-   * level revealed just before gives way to them.
+   * The badges are stuck above him, in place of whatever stood there: a level
+   * revealed just before gives way to them. The first ones each alone: he
+   * looks up at the silhouette, hops as its sticker lands, and the count of
+   * the collection goes up by one. Several then gather on one sheet, where
+   * those not shown alone land together. His line comes last.
    */
   async function showBadges(item: BadgeCelebration) {
+    const total = item.badges.length;
+    const reveals = badgeReveals(total);
     line = null;
     revealed = null;
+    counted = 0;
+    badgeBeat = 0;
     current = item;
-    await wait(BADGE_GHOST_MS);
-    hop();
-    await wait(badgeSpreadMs(item.badges.length) + BADGE_STICK_MS);
+    for (let at = 0; at < reveals; at++) {
+      badgeBeat = at;
+      watching = true;
+      await wait(BADGE_GHOST_MS);
+      watching = false;
+      counted = at + 1;
+      hop();
+      await wait(BADGE_STICK_MS);
+      // The last of them holds on the sheet, or under his line when alone.
+      if (total > 1) await wait(BADGE_HOLD_MS);
+    }
+    if (total > 1) {
+      badgeBeat = 'sheet';
+      if (total > reveals) {
+        await wait(BADGE_GHOST_MS);
+        counted = total;
+        hop();
+        await wait(badgeSpreadMs(total - reveals) + BADGE_STICK_MS);
+      }
+    }
     await wait(LINE_DELAY_MS);
     line = badgesLine(item);
     await wait(BADGE_LINE_MS);
@@ -412,13 +427,17 @@
     };
   });
 
-  /** The badges on stage, named: the sheet itself is hidden from a reader. */
-  function badgesSpoken({ badges }: BadgeCelebration): string {
+  /**
+   * The badges on stage, named, and where they went: the scene itself is
+   * hidden from a reader. Said once, whatever beat is on screen.
+   */
+  function badgesSpoken({ badges, collection }: BadgeCelebration): string {
     const names = badges.map((badge) => badge.label).join(', ');
-    return badges.length === 1
-      ? `Nouveau badge : ${names}.`
-      : `${badges.length} nouveaux badges : ${names}.`;
+    return `${newBadgesHeading(badges.length)} : ${names}. Mon Epidex : ${collection.earned} sur ${collection.total}.`;
   }
+
+  /** Asked for less motion, his eyes do not move: his joy stays in them. */
+  let looksUp = $derived(watching && !prefersReducedMotion.current);
 
   /** What a screen reader hears of the beat on screen. */
   let spoken = $derived.by(() => {
@@ -497,20 +516,23 @@
             </div>
           {/key}
         {:else if current.kind === 'badges'}
-          <!-- Keyed: a second sheet, come with a revalidation, lands anew. -->
+          <!-- Keyed: a second scene, come with a revalidation, plays anew. -->
           {#key current}
-            <StageBadges badges={current.badges} />
+            <StageBadges scene={current} beat={badgeBeat} {counted} />
           {/key}
         {/if}
       </div>
 
-      <!-- His joy from the first beat: everything on this stage is good news. -->
+      <!-- His joy from the first beat: everything on this stage is good news.
+           But for the moment a badge's silhouette stands alone: he looks up
+           at it, and his joy comes back as its sticker lands. -->
       <div bind:this={duck} class="mt-2 origin-bottom">
         <EpiDuck
           atlas="stage"
           pose="front"
           {look}
-          eyes="joy"
+          eyes={looksUp ? 'open' : 'joy'}
+          gaze={LOOKING_UP}
           class="h-44 w-29 sm:h-56 sm:w-37"
         />
       </div>

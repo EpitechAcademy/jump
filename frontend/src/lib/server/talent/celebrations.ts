@@ -5,9 +5,7 @@
  * (`stageCelebrations`), and what marks each one played once it is shown.
  *
  * And the badges they earned and have not been told of (#556), after the XP
- * that may have earned them: one scene for those that reward an effort, and
- * one telling in the duck's bubble for those that reward a visit, which is
- * not a celebration (`BadgeNotice`).
+ * that may have earned them: one scene for all of them.
  *
  * One loader for every page that celebrates, so a reward is celebrated on the
  * first of them the talent opens and never twice. Each source keeps its own
@@ -33,17 +31,17 @@ import { loadOwedBadges } from '#lib/server/talent/badgeCollection.ts';
 import { toDateKey } from '#lib/domain/planningTime.ts';
 import { WELCOME_XP_BONUS } from '#lib/domain/xp.ts';
 import {
-  owedBadgeItems,
+  badgeCelebration,
   stageCelebrations,
   xpGains,
-  type Owed,
+  type Celebration,
   type XpGain,
 } from '#lib/domain/celebrations.ts';
 import type { CelebrationAck } from '#lib/validation/celebrations.ts';
 
 /**
- * What the duck owes the talent, in the order the stage takes it, each item
- * with its mark (`ackOf`). Empty when nothing is owed. Consumes the
+ * What the talent has to see celebrated, in the order the stage plays it,
+ * each item with its mark (`ackOf`). Empty when nothing is owed. Consumes the
  * arrival's one-shot cookie, so it is called by a page load that shows the
  * stage. `timeZone` is the talent's own: the day the duck's lines about a
  * badge are live on, and the month a badge was earned in.
@@ -52,7 +50,7 @@ export async function loadPendingCelebrations(
   talent: { id: string; xp: number; levelCelebratedXp: number },
   cookies: Cookies,
   timeZone: string,
-): Promise<Owed[]> {
+): Promise<Celebration[]> {
   const [arrival, workshop, rank, daily, badges] = await Promise.all([
     consumeArrivalCelebration(cookies) ? arrivalXp(talent.id) : null,
     getUnseenWorkshopReward(talent.id),
@@ -70,8 +68,9 @@ export async function loadPendingCelebrations(
   if (daily) gains.push(xpGains.daily(daily.publicationId, daily.xp));
   if (rank) gains.push(xpGains.rank(rank.publicationId, rank.xp));
   // After the XP and the level: a badge is often what those amounts added up
-  // to. One that rewards a visit comes last, and is said, not played.
-  return [...stageCelebrations(gains, talent), ...owedBadgeItems(badges)];
+  // to.
+  const earned = badges && badgeCelebration(badges.badges, badges.collection);
+  return [...stageCelebrations(gains, talent), ...(earned ? [earned] : [])];
 }
 
 /** The arrival's XP, the early-arrival bonus read off its grant. */

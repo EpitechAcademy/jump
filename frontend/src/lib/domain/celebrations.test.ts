@@ -2,10 +2,10 @@ import { describe, it, expect } from 'vitest';
 import {
   ackOf,
   badgeCelebration,
+  badgeCountAt,
   badgeKeyOf,
   keepingBadges,
   levelKey,
-  owedBadgeItems,
   stageCelebrations,
   xpGains,
 } from './celebrations';
@@ -128,7 +128,8 @@ describe('ackOf', () => {
 
 /**
  * The badges a talent earned are announced in one scene (#556), whatever
- * their number, marked by the keys of the badges it shows.
+ * their number, marked by the keys of the badges it shows, and counted up to
+ * how full the talent's collection is with them in it.
  */
 describe('badgeCelebration', () => {
   const badge = (key: string): CollectedBadge => ({
@@ -139,16 +140,19 @@ describe('badgeCelebration', () => {
     earnedOn: 'novembre 2026',
     lines: [],
   });
+  /** A collection of 22 badges, 7 of them held once the scene's count. */
+  const collection = { earned: 7, total: 22 };
 
   it('is no scene at all when no badge is owed', () => {
-    expect(badgeCelebration([])).toBeNull();
+    expect(badgeCelebration([], collection)).toBeNull();
   });
 
   it('is one scene for several badges, in the order given, marked by their keys', () => {
     const badges = [badge('high-five'), badge('addict')];
-    expect(badgeCelebration(badges)).toEqual({
+    expect(badgeCelebration(badges, collection)).toEqual({
       kind: 'badges',
       badges,
+      collection,
       key: 'badges:addict,high-five',
       ack: { badges: ['high-five', 'addict'] },
     });
@@ -159,44 +163,36 @@ describe('badgeCelebration', () => {
     expect(badgeKeyOf(badge('Maker'))).not.toBe(levelKey('Maker'));
   });
 
-  it('plays the badges an effort earned and only says those a visit did', () => {
-    const owed = [
-      { badge: badge('en-feu'), rewards: 'visit' as const },
-      { badge: badge('high-five'), rewards: 'effort' as const },
-      { badge: badge('addict'), rewards: 'effort' as const },
-    ];
-    expect(owedBadgeItems(owed)).toEqual([
-      expect.objectContaining({
-        kind: 'badges',
-        ack: { badges: ['high-five', 'addict'] },
-      }),
-      {
-        kind: 'badgeNotice',
-        badges: [badge('en-feu')],
-        key: 'badgeNotice:en-feu',
-        ack: { badges: ['en-feu'] },
-      },
+  it('counts the collection up by one for each badge stuck, to what the talent holds', () => {
+    const scene = badgeCelebration(
+      [badge('high-five'), badge('addict')],
+      collection,
+    )!;
+    expect([0, 1, 2].map((stuck) => badgeCountAt(scene, stuck))).toEqual([
+      5, 6, 7,
     ]);
-    expect(owedBadgeItems(owed.slice(0, 1))).toEqual([
-      expect.objectContaining({ kind: 'badgeNotice' }),
-    ]);
-    expect(owedBadgeItems([])).toEqual([]);
+    // Never past what they hold, whatever the stage counted.
+    expect(badgeCountAt(scene, 3)).toBe(7);
   });
 
   // A revalidation brings back what a page already took, with what is new.
   it('keeps of a scene the badges a page has not taken, and nothing of one it has', () => {
-    const scene = badgeCelebration([badge('high-five'), badge('addict')])!;
+    const scene = badgeCelebration(
+      [badge('high-five'), badge('addict')],
+      collection,
+    )!;
     const taken = new Set(['high-five']);
-    expect(keepingBadges(scene, (b) => !taken.has(b.key))).toEqual(
-      badgeCelebration([badge('addict')]),
-    );
+    // The one left counts from 6 to 7: the one taken is in the collection.
+    const left = keepingBadges(scene, (b) => !taken.has(b.key))!;
+    expect(left).toEqual(badgeCelebration([badge('addict')], collection));
+    expect(badgeCountAt(left, 0)).toBe(6);
     expect(keepingBadges(scene, () => false)).toBeNull();
   });
 
   it('acknowledges the badges of every scene with the other marks of a page', () => {
     const scenes = [
-      badgeCelebration([badge('high-five')])!,
-      badgeCelebration([badge('addict'), badge('champion')])!,
+      badgeCelebration([badge('high-five')], collection)!,
+      badgeCelebration([badge('addict'), badge('champion')], collection)!,
     ];
     const amounts = stageCelebrations([xpGains.daily('pub-1', 100)], {
       xp: 300,

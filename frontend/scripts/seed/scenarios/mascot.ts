@@ -127,8 +127,8 @@ export const mascot: Scenario = {
 
     // The day before the anchor closed a run of two days, so the anchor's
     // first visit makes it three, a milestone, and short of any badge on the
-    // run of days: the greeting is the milestone's, with no badge to tell of
-    // in its place.
+    // run of days: the greeting is the milestone's, with no badge announced
+    // on his stage in its place.
     const regular = dossierTalent('Canard Fidèle');
     Object.assign(world.talentRow(regular.id), {
       streakDays: 2,
@@ -142,10 +142,10 @@ export const mascot: Scenario = {
     });
 
     // A run of four days closed the day before: the anchor's first visit
-    // makes it five and earns the badge of the run, which the duck says in
-    // his bubble, in place of his greeting, and never plays on his stage: a
-    // visit is not an effort (#556). The award is the application's own, made
-    // by that visit, so nothing of it is seeded.
+    // makes it five and earns the badge of the run, which the duck announces
+    // on his stage like any other, with the badges this talent already held
+    // (#556). The award is the application's own, made by that visit, so
+    // nothing of it is seeded.
     const assiduous = dossierTalent('Canard Assidu');
     Object.assign(world.talentRow(assiduous.id), {
       streakDays: 4,
@@ -155,7 +155,7 @@ export const mascot: Scenario = {
     accounts.push({
       role: 'talent (badge de série à obtenir)',
       email: assiduous.email,
-      note: '5 jours d’affilée à sa première visite du jour : il obtient « En Feu », que le canard lui dit dans sa bulle',
+      note: '5 jours d’affilée à sa première visite du jour : il obtient « En Feu », que le canard lui annonce sur sa scène',
     });
 
     // Past Maker's threshold with the level last celebrated at nothing: the
@@ -212,7 +212,7 @@ export const mascot: Scenario = {
         'un palier de série remarqué à l’arrivée',
         'un niveau fêté sur la scène du canard',
         'des badges déjà annoncés, quand ceux de tous les autres talents sont dus',
-        'un badge de série obtenu à la visite, dit dans la bulle du canard',
+        'un badge de série obtenu à la visite, annoncé sur la scène du canard',
       ],
       accounts,
     });

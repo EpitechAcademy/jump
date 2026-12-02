@@ -34,7 +34,7 @@ import { getContext, setContext } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 import { toast } from 'svelte-sonner';
 import { LatestSaver } from '#lib/latestSaver.svelte.ts';
-import { newBadgesHeading, type CollectedBadge } from '#lib/domain/badges.ts';
+import type { CollectedBadge } from '#lib/domain/badges.ts';
 import { pickLine } from '#lib/domain/pickLine.ts';
 import { typeset } from '#lib/domain/typography.ts';
 import {
@@ -79,18 +79,8 @@ export const REJOICE_MS = 1600;
  */
 const GREETED_KEY = 'epiduck:greeted';
 
-/**
- * What he is saying in the header, drawn by `MascotBubble`: a line, under
- * what it is about when he tells the talent of badges (`heading`, `names`).
- * A telling with no line of its own still has those two.
- */
-export type SpokenLine = {
-  text: string | null;
-  id: number;
-  mood: MascotMood;
-  /** The badges he is telling of, counted then named, or null. */
-  badges: { heading: string; names: string } | null;
-};
+/** A line he is saying in the header, drawn by `MascotBubble`. */
+export type SpokenLine = { text: string; id: number; mood: MascotMood };
 
 /**
  * What he is showing the talent: a line, or his joy without a word
@@ -100,22 +90,7 @@ export type SpokenLine = {
  * behind with no timer to end it, a duck beaming at the talent until a reload
  * (QA, 28/11/2026).
  */
-type Expression = {
-  id: number;
-  mood: MascotMood;
-  text: string | null;
-  badges?: SpokenLine['badges'];
-};
-
-/** Badges he has to tell the talent of in his bubble (`tell`). */
-type BadgeTelling = { badges: readonly CollectedBadge[] };
-
-/** What waits its turn in his bubble. */
-type Queued = MascotCue | BadgeTelling;
-
-function isTelling(queued: Queued): queued is BadgeTelling {
-  return 'badges' in queued;
-}
+type Expression = { id: number; mood: MascotMood; text: string | null };
 
 /** A badge the talent clicked, and what the duck may say of it (#551). */
 export type BadgeQuestion = {
@@ -166,14 +141,12 @@ export class MascotController {
   #expression = $state<Expression | null>(null);
   /** The line he is saying, if he is saying one. */
   bubble = $derived<SpokenLine | null>(
-    this.#expression === null ||
-      (this.#expression.text === null && !this.#expression.badges)
+    this.#expression?.text == null
       ? null
       : {
           text: this.#expression.text,
           id: this.#expression.id,
           mood: this.#expression.mood,
-          badges: this.#expression.badges ?? null,
         },
   );
   /**
@@ -234,7 +207,7 @@ export class MascotController {
   #arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The stage holding him, which alone may let him go (`enterStage`). */
   #stage: object | null = null;
-  #queue: Queued[] = [];
+  #queue: MascotCue[] = [];
   /** Ends what he is showing: the one timer an expression has. */
   #expressionTimer: ReturnType<typeof setTimeout> | undefined;
   #nextTimer: ReturnType<typeof setTimeout> | undefined;
@@ -414,24 +387,6 @@ export class MascotController {
   }
 
   /**
-   * Badges the talent earned by coming to Jump (#556), said in his bubble in
-   * their turn: counted and named, then the line he says of the badge when it
-   * is alone, the lot's when they are several. A visit is never celebrated as
-   * an effort, so this is all the announcement they get.
-   *
-   * It stands for the visit's greeting, as a celebration does: one bubble on
-   * arrival, never a hello and then a badge, which read as a duck reciting a
-   * list. Asleep, he says nothing, as for any line of his own accord: the
-   * badge is in the talent's collection, and nothing waits for him to wake.
-   */
-  tell(badges: readonly CollectedBadge[]): void {
-    if (this.asleep || badges.length === 0) return;
-    this.#greeted();
-    this.#queue.push({ badges });
-    this.#next();
-  }
-
-  /**
    * A hop of joy and no word: what he does when the page has already said it
    * in his name (a questionnaire he hosted thanks the talent itself, and a
    * second thanks from the header would be the same voice twice). Not while
@@ -474,7 +429,12 @@ export class MascotController {
     this.#stage = stage;
     this.onStage = true;
     clearTimeout(this.#nextTimer);
-    this.#greeted();
+    clearTimeout(this.#arrivalTimer);
+    if (this.#arrival) {
+      this.#queue = this.#queue.filter((cue) => cue !== this.#arrival);
+      this.#arrival = null;
+    }
+    this.#markArrived();
     this.#quiet();
     // A question he was on his way up to answer goes unanswered (`explain`).
     this.#pendingAnswer = null;
@@ -484,19 +444,6 @@ export class MascotController {
       this.onStage = false;
       this.#settle();
     };
-  }
-
-  /**
-   * The visit has had what stands for its greeting: an arrival line not yet
-   * said is dropped, and none is said on a later page of the visit.
-   */
-  #greeted(): void {
-    clearTimeout(this.#arrivalTimer);
-    if (this.#arrival) {
-      this.#queue = this.#queue.filter((queued) => queued !== this.#arrival);
-      this.#arrival = null;
-    }
-    this.#markArrived();
   }
 
   /**
@@ -516,41 +463,13 @@ export class MascotController {
     if (this.#expression || this.onStage) return;
     if (this.state !== 'awake') return;
     clearTimeout(this.#nextTimer);
-    const queued = this.#queue.shift();
-    if (!queued) return;
-    if (isTelling(queued)) return this.#showBadges(queued.badges);
-    if (queued === this.#arrival) this.#arrival = null;
-    const text = this.lineFor(queued);
+    const cue = this.#queue.shift();
+    if (!cue) return;
+    if (cue === this.#arrival) this.#arrival = null;
+    const text = this.lineFor(cue);
     // A moment with no line is silence: on to the next one.
     if (text === null) return this.#next();
-    this.#show(text, MASCOT_MOMENTS[queued.moment].mood);
-  }
-
-  /**
-   * The badges are counted and named whatever his lines, as the stage draws
-   * them whatever he says: with no line for a lot, he tells of them and adds
-   * nothing.
-   */
-  #showBadges(badges: readonly CollectedBadge[]): void {
-    const [only] = badges;
-    const alone = badges.length === 1;
-    this.#express(
-      {
-        text: alone
-          ? this.badgeLineFor(badgeQuestionOf(only))
-          : this.lineFor({
-              moment: 'severalBadgesEarned',
-              tokens: { nombre: String(badges.length) },
-            }),
-        mood: MASCOT_MOMENTS[alone ? 'badgeEarned' : 'severalBadgesEarned']
-          .mood,
-        badges: {
-          heading: newBadgesHeading(badges.length),
-          names: badges.map((badge) => badge.label).join(', '),
-        },
-      },
-      BUBBLE_MS,
-    );
+    this.#show(text, MASCOT_MOMENTS[cue.moment].mood);
   }
 
   #arrivedThisVisit(): boolean {

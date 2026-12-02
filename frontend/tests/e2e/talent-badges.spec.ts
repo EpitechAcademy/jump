@@ -2,9 +2,9 @@
  * A badge earned is announced to its talent (#556). What the duck owes, how
  * it is laid out and what marks it told have their own suites; what only a
  * browser against the real server shows is the chain between them: a page
- * load finds the badges owed, his stage plays one scene for those an effort
- * earned, he says the one a visit earned in his bubble and never on stage,
- * the acknowledgement marks all of them, and nothing is announced again.
+ * load finds the badges owed, his stage plays one scene for all of them, the
+ * one on the run of days with the rest, the acknowledgement marks them, and
+ * nothing is announced again.
  */
 import { test, expect } from '@playwright/test';
 import { E2E, storageStatePath } from './fixtures/identities';
@@ -19,7 +19,7 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
     contextOptions: { reducedMotion: 'reduce' },
   });
 
-  test('les voit une fois : une scène pour ceux d’un effort, une bulle pour celui d’une visite', async ({
+  test('les voit une fois, dans une seule scène, celui de la série de jours avec les autres', async ({
     page,
   }) => {
     // Kit mounts the command at `/_app/remote/<module hash>/<export name>`.
@@ -27,31 +27,25 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
     page.on('request', (sent) => {
       if (new URL(sent.url()).pathname.endsWith('/ackCelebrations')) acks += 1;
     });
-    const [first, second] = E2E.badges.efforts;
-    const visit = E2E.badges.visit;
-    // What a screen reader hears of each: his stage's region, then the
-    // header's, which is silent while he is on stage.
+    const names = E2E.badges.map((badge) => badge.label).join(', ');
+    // What a screen reader hears of his stage.
     const onStage = page.locator('p.sr-only[role="status"]');
-    const inHeader = page.locator('p.sr-only[aria-live="polite"]:not([role])');
 
     await page.goto('/');
 
-    // One scene for the two badges an effort earned, counted and named, and
-    // the badge a visit earned is not in it.
-    await expect(onStage).toContainText(
-      `2 nouveaux badges : ${first.label}, ${second.label}.`,
-    );
-    await expect(onStage).not.toContainText(visit.label);
-    // Then his line for the lot, the migration's default.
-    await expect(onStage).toContainText('2 nouveaux badges pour ton Epidex');
+    // One scene for the three badges, counted and named, and where they
+    // went: the count of the collection, which holds exactly these three.
+    await expect(onStage).toContainText(`3 nouveaux badges : ${names}.`);
+    await expect(onStage).toContainText(/Mon Epidex : 3 sur \d+\./);
+    // Each has its moment before his line for the lot, the migration's
+    // default: longer than an assertion waits by default.
+    await expect(onStage).toContainText('3 nouveaux badges pour ton Epidex', {
+      timeout: 20_000,
+    });
 
-    // The scene asks nothing: Escape moves on, and he is back in the header,
-    // where he says the badge of the visit, named, with its condition since
-    // nobody wrote it a line.
+    // The scene asks nothing: Escape moves on, and he is back in the header.
     await page.keyboard.press('Escape');
     await expect(onStage).toHaveCount(0);
-    await expect(inHeader).toContainText(`Nouveau badge : ${visit.label}.`);
-    await expect(inHeader).toContainText(visit.condition);
 
     // One acknowledgement for the page, and it marked the three badges told.
     expect(acks).toBe(1);
@@ -68,13 +62,12 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
     await page.goto('/parcours');
     await expect(
       page.getByRole('button', {
-        name: new RegExp(`^${first.label}, obtenu en `),
+        name: new RegExp(`^${E2E.badges[0].label}, obtenu en `),
       }),
     ).toBeVisible();
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await expect(onStage).toHaveCount(0);
-    await expect(inHeader).not.toContainText(visit.label);
     expect(acks).toBe(1);
   });
 });

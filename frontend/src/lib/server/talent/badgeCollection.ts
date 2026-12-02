@@ -5,10 +5,9 @@ import {
   BADGE_ANNOUNCEMENT_MAX,
   badgeEarnedMonth,
   badgeGroupRank,
-  badgeRewardOf,
   type BadgeCollection,
   type CollectedBadge,
-  type OwedBadge,
+  type OwedBadges,
 } from '#lib/domain/badges.ts';
 import { liveMascotLineWhere } from '#lib/server/services/mascotService.ts';
 
@@ -71,6 +70,13 @@ function inCollectionOrder<Row extends { groupKey: string }>(
   );
 }
 
+/** A talent's collection: every live badge, and the archived ones they hold. */
+function inCollectionWhere(talentId: string) {
+  return {
+    OR: [{ archivedAt: null }, { awards: { some: { talentId } } }],
+  } satisfies Prisma.Badge_DefinitionWhereInput;
+}
+
 /**
  * A talent's Epidex on Mon parcours (#551): every live badge, earned or still
  * to earn, and the archived ones this talent earned, which stay theirs with
@@ -92,9 +98,7 @@ export async function loadBadgeCollection(
   timeZone: string,
 ): Promise<BadgeCollection> {
   const rows = await prisma.badge_Definition.findMany({
-    where: {
-      OR: [{ archivedAt: null }, { awards: { some: { talentId } } }],
-    },
+    where: inCollectionWhere(talentId),
     orderBy: [{ createdAt: 'asc' }, { key: 'asc' }],
     select: collectedBadgeSelect(talentId, today),
   });
@@ -111,8 +115,12 @@ export async function loadBadgeCollection(
 /**
  * The badges this talent earned and has not been told of (#556), in the
  * collection's order, each as the collection draws it, with the lines the
- * duck may say of it today and what its counter rewards. An archived badge is
- * among them: it stays with its holders, so it is still theirs to be told of.
+ * duck may say of it today. An archived badge is among them: it stays with
+ * its holders, so it is still theirs to be told of.
+ *
+ * With them, how full the collection is now that they are in it, the count
+ * « Mon Epidex » shows: their announcement counts up to it. Null when nothing
+ * is owed, the common case, which then costs one query.
  *
  * Read by the pages that announce a badge (`loadPendingCelebrations`), so the
  * lines travel with the badges owed and no other: the voice every page
@@ -122,18 +130,22 @@ export async function loadOwedBadges(
   talentId: string,
   today: DateKey,
   timeZone: string,
-): Promise<OwedBadge[]> {
+): Promise<OwedBadges | null> {
   const rows = await prisma.badge_Definition.findMany({
     where: { awards: { some: { talentId, seenAt: null } } },
     orderBy: [{ createdAt: 'asc' }, { key: 'asc' }],
     take: BADGE_ANNOUNCEMENT_MAX,
-    select: {
-      ...collectedBadgeSelect(talentId, today),
-      counterKey: true,
-    },
+    select: collectedBadgeSelect(talentId, today),
   });
-  return inCollectionOrder(rows).map((row) => ({
-    badge: collectedBadgeOf(row, timeZone),
-    rewards: badgeRewardOf(row.counterKey),
-  }));
+  if (rows.length === 0) return null;
+  const [earned, total] = await Promise.all([
+    prisma.badge_Award.count({ where: { talentId } }),
+    prisma.badge_Definition.count({ where: inCollectionWhere(talentId) }),
+  ]);
+  return {
+    badges: inCollectionOrder(rows).map((row) =>
+      collectedBadgeOf(row, timeZone),
+    ),
+    collection: { earned, total },
+  };
 }

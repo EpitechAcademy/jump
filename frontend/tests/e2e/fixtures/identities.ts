@@ -141,21 +141,24 @@ export const E2E = {
     prenom: 'Mila',
   },
   /**
-   * The badges `talentBadged` holds: two an effort earned and one a visit
-   * did. Their thresholds are out of reach, so no act of another spec's
-   * talent ever earns one: the awards are the fixture's.
+   * The badges `talentBadged` holds, in the collection's order, the last of
+   * them on the run of days: coming back is announced like the rest. Their
+   * thresholds are out of reach, so no act of another spec's talent ever
+   * earns one: the awards are the fixture's.
    */
-  badges: {
-    efforts: [
-      { key: 'e2e-badge-premier', label: 'Premier badge E2E' },
-      { key: 'e2e-badge-second', label: 'Second badge E2E' },
-    ],
-    visit: {
-      key: 'e2e-badge-serie',
-      label: 'Série E2E',
-      condition: 'Ouvrir Jump 999 jours d’affilée',
+  badges: [
+    {
+      key: 'e2e-badge-premier',
+      label: 'Premier badge E2E',
+      counterKey: 'finishedActivities',
     },
-  },
+    {
+      key: 'e2e-badge-second',
+      label: 'Second badge E2E',
+      counterKey: 'finishedActivities',
+    },
+    { key: 'e2e-badge-serie', label: 'Série E2E', counterKey: 'signInStreak' },
+  ],
   /**
    * Onboarded, came to an event weeks ago, enrolled in nothing to come: the
    * hero invites them to the event their campus points at.
