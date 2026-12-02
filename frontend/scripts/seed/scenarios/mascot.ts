@@ -75,7 +75,7 @@ const DRESSED: readonly Dressed[] = [
 export const mascot: Scenario = {
   name: 'canard',
   summary:
-    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), et deux à qui il a quelque chose à fêter.',
+    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, et un à qui il a déjà annoncé ses badges.',
   run(world) {
     const { clock } = world.ctx;
     const campus = [...world.campuses.values()][0]!;
@@ -154,6 +154,31 @@ export const mascot: Scenario = {
       note: '2 600 XP, niveau Maker pas encore fêté : la scène du canard à l’accueil',
     });
 
+    // Came on the anchor, a first day back after the last visit the dossier
+    // gave them: the only talent the duck has already told of their badges
+    // (`seedBadges` marks them, through the application's writer). Every
+    // other holder is still owed the scene, as on the day it ships (#556).
+    const collector = dossierTalent('Canard Collectionneur');
+    world.grantXp({
+      talent: collector,
+      source: 'onboarding',
+      sourceId: collector.id,
+      amount: WELCOME_XP_BONUS,
+      at: clock.days(-30),
+    });
+    const collectorRow = world.talentRow(collector.id);
+    Object.assign(collectorRow, {
+      lastActiveAt: clock.today,
+      streakDays: 1,
+      streakPreviousDay: collectorRow.streakLastDay,
+      streakLastDay: dateKeyToDbDate(clock.dateKey(clock.today)),
+    });
+    accounts.push({
+      role: 'talent (badges déjà annoncés)',
+      email: collector.email,
+      note: 'venu le jour d’ancrage : ses badges lui ont été annoncés, rien ne rejoue',
+    });
+
     world.ctx.manifest.push({
       scenario: mascot.name,
       summary: mascot.summary,
@@ -164,6 +189,7 @@ export const mascot: Scenario = {
         'un canard endormi sur toutes les pages',
         'un palier de série remarqué à l’arrivée',
         'un niveau fêté sur la scène du canard',
+        'des badges déjà annoncés, quand ceux de tous les autres talents sont dus',
       ],
       accounts,
     });

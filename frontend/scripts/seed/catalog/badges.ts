@@ -35,7 +35,10 @@ import type {
   BadgeGroupKey,
 } from '../../../src/lib/domain/badges';
 import { dateKeyToDbDate } from '../../../src/lib/domain/eventPresence';
-import { awardDueBadges } from '../../../src/lib/server/services/badgeAwards';
+import {
+  awardDueBadges,
+  markBadgeAwardsSeen,
+} from '../../../src/lib/server/services/badgeAwards';
 import type { Clock } from '../clock';
 import { SEED_ID_PREFIX } from '../ids';
 import { BADGE_ART } from './badgeArt';
@@ -343,6 +346,26 @@ export async function seedBadges(
     badgeKeys: BADGE_KEYS,
     talentIds: talents.map((talent) => talent.id),
   });
+
+  // Every award is born owed its announcement, which is the state of a Jump
+  // the day the announcement ships: nobody has been told of a badge yet
+  // (#556). A talent who opened Jump on the anchor, after the awards, has been
+  // told of theirs, by the writer the application marks through.
+  const visitors = await prisma.talent.findMany({
+    where: {
+      id: { startsWith: SEED_ID_PREFIX },
+      lastActiveAt: { gte: clock.today },
+    },
+    select: { id: true, badges: { select: { badgeKey: true } } },
+  });
+  for (const visitor of visitors) {
+    await markBadgeAwardsSeen(
+      prisma,
+      visitor.id,
+      visitor.badges.map((award) => award.badgeKey),
+      clock.today,
+    );
+  }
 
   await prisma.badge_Definition.updateMany({
     where: { key: { in: BADGES.filter((b) => b.retired).map((b) => b.key) } },

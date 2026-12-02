@@ -6,6 +6,8 @@
  * is over; a talent's own act awards on the spot (a game finished first, a run
  * of days) and the sweep awards the rest; an award outlives the counter going
  * back down and the badge being archived, and an archived badge reaches nobody.
+ * An award is born owed its announcement (#556), and the mark that it was told
+ * is written once.
  * Its dry run and `config_badges` name what a rule's filters keep, so a filter
  * wider than the condition shows before an award nobody takes back.
  */
@@ -20,7 +22,10 @@ import { adminApiWrite } from '#lib/server/adminApi/route.ts';
 import { mintToken } from '#lib/server/adminApi/tokens.ts';
 import { getBadges } from '#lib/server/services/adminStats/configuration.ts';
 import { getBadgeStickerPreview } from '#lib/server/services/badgeStickerPreview.ts';
-import { awardDueBadges } from '#lib/server/services/badgeAwards.ts';
+import {
+  awardDueBadges,
+  markBadgeAwardsSeen,
+} from '#lib/server/services/badgeAwards.ts';
 import { applyCallback } from '#lib/server/services/minigameService.ts';
 import { recordSignInDay } from '#lib/server/services/signInStreak.ts';
 import { createAdminAccount } from './adminApiAccount';
@@ -573,6 +578,60 @@ describe('badges (integration)', () => {
     expect(archived.payload.applied).toBe(true);
     await awardDueBadges(prisma, { now: later, talentIds: [talent.runner] });
     expect(await awardsOf(badgeKey)).toEqual([award]);
+  });
+
+  it('owes a new award its announcement, marks it told once, and never moves that day', async () => {
+    const badgeKey = await badge('bdg-told', {
+      counterKey: 'xp',
+      threshold: 1,
+    });
+    const other = await badge('bdg-untold', { counterKey: 'xp', threshold: 1 });
+    await prisma.badge_Award.createMany({
+      data: [
+        { talentId: talent.regular, badgeKey, awardedAt: at('2026-11-20') },
+        { talentId: talent.once, badgeKey, awardedAt: at('2026-11-20') },
+        {
+          talentId: talent.regular,
+          badgeKey: other,
+          awardedAt: at('2026-11-20'),
+        },
+      ],
+    });
+    const told = () =>
+      prisma.badge_Award.findMany({
+        where: { badgeKey: { in: [badgeKey, other] } },
+        select: { talentId: true, badgeKey: true, seenAt: true },
+        orderBy: [{ badgeKey: 'asc' }, { talentId: 'asc' }],
+      });
+    const owed = [
+      { talentId: talent.regular, badgeKey, seenAt: null },
+      { talentId: talent.once, badgeKey, seenAt: null },
+      { talentId: talent.regular, badgeKey: other, seenAt: null },
+    ].sort(
+      (a, b) =>
+        a.badgeKey.localeCompare(b.badgeKey) ||
+        a.talentId.localeCompare(b.talentId),
+    );
+    expect(await told()).toEqual(owed);
+
+    // One talent is shown one badge: nobody else's, and no other of theirs.
+    const first = at('2026-11-21');
+    await markBadgeAwardsSeen(prisma, talent.regular, [badgeKey], first);
+    const afterFirst = owed.map((row) =>
+      row.talentId === talent.regular && row.badgeKey === badgeKey
+        ? { ...row, seenAt: first }
+        : row,
+    );
+    expect(await told()).toEqual(afterFirst);
+
+    // A stale tab acknowledging it again, later: the first day stands.
+    await markBadgeAwardsSeen(
+      prisma,
+      talent.regular,
+      [badgeKey],
+      at('2026-11-25'),
+    );
+    expect(await told()).toEqual(afterFirst);
   });
 
   it('awards a first place with the game that won it, and an archived badge to nobody', async () => {

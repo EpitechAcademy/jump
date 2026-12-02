@@ -3505,7 +3505,7 @@ model Badge_RuleDomain {
   @@index([domainKey])
 }
 
-/// A talent earned a badge: the fact, dated, and never taken back. Written by
+/// A talent earned a badge: the fact, dated, and never taken back. Awarded by
 /// `awardDueBadges` alone, when the talent's counter reaches the threshold, and
 /// kept when it goes back down (a run of days that restarts) or when the badge
 /// is archived. A talent who already met the rule when the badge was created
@@ -3517,6 +3517,12 @@ model Badge_Award {
   talentId  String
   badgeKey  String
   awardedAt DateTime
+  /// When the talent's duck told them of it (#556), null while that is still
+  /// owed. Only the acknowledgement of what a page showed writes it
+  /// (`markBadgeAwardsSeen`), once: it is never cleared and never moved, so a
+  /// stale tab cannot have a badge announced twice. It says what the talent
+  /// was shown, never whether they hold the badge.
+  seenAt    DateTime?
 
   talent Talent           @relation(fields: [talentId], references: [id], onDelete: Cascade)
   badge  Badge_Definition @relation(fields: [badgeKey], references: [key], onDelete: Restrict)
