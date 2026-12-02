@@ -18,6 +18,10 @@
       (`StageBadges`), a scene with nothing of the amount's in it: no count,
       no bar, no confetti. Alone, a badge gets the line he says of it in the
       collection; several get one line for the lot.
+  A badge that rewards a visit is no celebration and never plays here: the
+  stage takes it with the rest, since it is where a page hands over what the
+  duck owes, marks it with the rest, and gives it to him to say in the
+  header's bubble once the scenes are over (`tell`).
   The bar is never shown without the amount filling it: alone, it read as a
   page loading. And an amount and the level it reached are one gesture, not
   two scenes and two lines in a row. Everything said at once was read as
@@ -60,11 +64,13 @@
   import { typeset } from '#lib/domain/typography.ts';
   import {
     ackOf,
-    badgeCelebration,
     badgeKeyOf,
+    keepingBadges,
     levelKey,
     type BadgeCelebration,
+    type BadgeNotice,
     type Celebration,
+    type Owed,
     type ReachedLevel,
   } from '#lib/domain/celebrations.ts';
   import EpiDuck, { STAGE_ATLAS_URL } from './EpiDuck.svelte';
@@ -82,7 +88,7 @@
     preload = false,
   }: {
     /** What the page load found owed; new items arrive on revalidation. */
-    pending?: Celebration[];
+    pending?: Owed[];
     /** Fetch the large duck now: the page is about to `play()` one. */
     preload?: boolean;
   } = $props();
@@ -123,6 +129,8 @@
   let duck = $state<HTMLDivElement>();
 
   const queue: Celebration[] = [];
+  /** What he says in the header once the scenes are over, never on stage. */
+  const notices: BadgeNotice[] = [];
   let running = false;
   let skip: (() => void) | null = null;
   /** Fired when the page goes: every beat still waiting is abandoned. */
@@ -138,13 +146,11 @@
   // more announces that one alone.
   const seen = new Set<string>();
 
-  /** The items of `celebrations` this page has not queued yet. */
-  function fresh(celebrations: readonly Celebration[]): Celebration[] {
-    return celebrations.flatMap((item): Celebration[] => {
-      if (item.kind === 'badges') {
-        const left = badgeCelebration(
-          item.badges.filter((badge) => once(badgeKeyOf(badge))),
-        );
+  /** The items of `owed` this page has not taken yet. */
+  function fresh(owed: readonly Owed[]): Owed[] {
+    return owed.flatMap((item): Owed[] => {
+      if (item.kind === 'badges' || item.kind === 'badgeNotice') {
+        const left = keepingBadges(item, (badge) => once(badgeKeyOf(badge)));
         return left ? [left] : [];
       }
       if (!once(item.key)) return [];
@@ -181,15 +187,28 @@
    * those items and no other (`ackOf`), so leaving mid-animation never replays
    * them and nothing left out is marked. A mark that fails to land is logged:
    * the celebration is then owed again, and plays on the next page.
+   *
+   * What he only says (`BadgeNotice`) is marked with the rest and waits for
+   * the scenes to end: said at once, it would be cut short by the stage
+   * taking him a moment later.
    */
-  export function play(celebrations: readonly Celebration[]): void {
-    const items = fresh(celebrations);
+  export function play(owed: readonly Owed[]): void {
+    const items = fresh(owed);
     if (items.length === 0) return;
     ackCelebrations(ackOf(items)).catch((err: unknown) => {
       console.error('[mascot] celebrations not marked played:', err);
     });
-    queue.push(...items);
-    void run();
+    for (const item of items) {
+      if (item.kind === 'badgeNotice') notices.push(item);
+      else queue.push(item);
+    }
+    if (queue.length > 0 || running) void run();
+    else tellNotices();
+  }
+
+  /** Hands him what he has to say in the header, now that he is free to. */
+  function tellNotices(): void {
+    for (const notice of notices.splice(0)) mascot?.tell(notice.badges);
   }
 
   /**
@@ -258,6 +277,9 @@
       release?.();
       release = null;
       running = false;
+      // Also when the page went mid-scene: he outlives it, and says it on
+      // the next one, since it is already marked.
+      tellNotices();
     }
   }
 

@@ -3,7 +3,9 @@ import {
   ackOf,
   badgeCelebration,
   badgeKeyOf,
+  keepingBadges,
   levelKey,
+  owedBadgeItems,
   stageCelebrations,
   xpGains,
 } from './celebrations';
@@ -155,6 +157,40 @@ describe('badgeCelebration', () => {
   // A page keeps one set of what it already took, for every kind of item.
   it('tells a badge from the level of the same name', () => {
     expect(badgeKeyOf(badge('Maker'))).not.toBe(levelKey('Maker'));
+  });
+
+  it('plays the badges an effort earned and only says those a visit did', () => {
+    const owed = [
+      { badge: badge('en-feu'), rewards: 'visit' as const },
+      { badge: badge('high-five'), rewards: 'effort' as const },
+      { badge: badge('addict'), rewards: 'effort' as const },
+    ];
+    expect(owedBadgeItems(owed)).toEqual([
+      expect.objectContaining({
+        kind: 'badges',
+        ack: { badges: ['high-five', 'addict'] },
+      }),
+      {
+        kind: 'badgeNotice',
+        badges: [badge('en-feu')],
+        key: 'badgeNotice:en-feu',
+        ack: { badges: ['en-feu'] },
+      },
+    ]);
+    expect(owedBadgeItems(owed.slice(0, 1))).toEqual([
+      expect.objectContaining({ kind: 'badgeNotice' }),
+    ]);
+    expect(owedBadgeItems([])).toEqual([]);
+  });
+
+  // A revalidation brings back what a page already took, with what is new.
+  it('keeps of a scene the badges a page has not taken, and nothing of one it has', () => {
+    const scene = badgeCelebration([badge('high-five'), badge('addict')])!;
+    const taken = new Set(['high-five']);
+    expect(keepingBadges(scene, (b) => !taken.has(b.key))).toEqual(
+      badgeCelebration([badge('addict')]),
+    );
+    expect(keepingBadges(scene, () => false)).toBeNull();
   });
 
   it('acknowledges the badges of every scene with the other marks of a page', () => {

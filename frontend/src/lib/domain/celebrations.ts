@@ -30,7 +30,7 @@ import {
   type JumpLevel,
   type LevelTone,
 } from './xp';
-import type { CollectedBadge } from './badges';
+import type { CollectedBadge, OwedBadge } from './badges';
 import type { CelebrationAck } from '#lib/validation/celebrations.ts';
 
 /** The moments an amount of XP is celebrated at, each with its own line. */
@@ -140,7 +140,27 @@ export type BadgeCelebration = {
 
 export type Celebration = XpCelebration | LevelCelebration | BadgeCelebration;
 
-/** What tells a badge's announcement from another's, whatever scene it is in. */
+/**
+ * Badges the talent earned by coming to Jump, and has not been told of. Not a
+ * celebration, and so no member of `Celebration`: a visit is never celebrated
+ * as an effort, so the duck says these in the header's bubble, in his turn,
+ * and the stage never plays them. One telling whatever their number, as their
+ * scene is one for the others.
+ */
+export type BadgeNotice = {
+  kind: 'badgeNotice';
+  badges: CollectedBadge[];
+  key: string;
+  ack: CelebrationAck;
+};
+
+/**
+ * What a page finds the duck owes the talent: what his stage plays, and what
+ * he only says.
+ */
+export type Owed = Celebration | BadgeNotice;
+
+/** What tells a badge's announcement from another's, whatever it is told in. */
 export function badgeKeyOf(badge: Pick<CollectedBadge, 'key'>): string {
   return `badge:${badge.key}`;
 }
@@ -160,6 +180,49 @@ export function badgeCelebration(
     key: `badges:${[...keys].sort().join(',')}`,
     ack: { badges: keys },
   };
+}
+
+/**
+ * The one telling of `badges` in the duck's bubble, marked by their keys, or
+ * null when there is none to tell.
+ */
+export function badgeNotice(
+  badges: readonly CollectedBadge[],
+): BadgeNotice | null {
+  if (badges.length === 0) return null;
+  const keys = badges.map((badge) => badge.key);
+  return {
+    kind: 'badgeNotice',
+    badges: [...badges],
+    key: `badgeNotice:${[...keys].sort().join(',')}`,
+    ack: { badges: keys },
+  };
+}
+
+/**
+ * How the badges a talent is owed are told, by what each rewards: one scene
+ * for those an effort earned, then one telling for those a visit did.
+ */
+export function owedBadgeItems(owed: readonly OwedBadge[]): Owed[] {
+  const of = (rewards: OwedBadge['rewards']) =>
+    owed.filter((item) => item.rewards === rewards).map((item) => item.badge);
+  const scene = badgeCelebration(of('effort'));
+  const notice = badgeNotice(of('visit'));
+  return [...(scene ? [scene] : []), ...(notice ? [notice] : [])];
+}
+
+/**
+ * `item` with only the badges `keep` holds, or null when none is left: what a
+ * page plays of badges it has already taken some of.
+ */
+export function keepingBadges<Item extends BadgeCelebration | BadgeNotice>(
+  item: Item,
+  keep: (badge: CollectedBadge) => boolean,
+): Item | null {
+  const badges = item.badges.filter(keep);
+  const kept =
+    item.kind === 'badges' ? badgeCelebration(badges) : badgeNotice(badges);
+  return kept as Item | null;
 }
 
 /**
@@ -228,7 +291,7 @@ export function stageCelebrations(
  * The marks of `items` as one acknowledgement: what a page sends once it has
  * queued them, so it marks what it plays and nothing it left out.
  */
-export function ackOf(items: readonly Celebration[]): CelebrationAck {
+export function ackOf(items: readonly Owed[]): CelebrationAck {
   const ack: CelebrationAck = {};
   for (const { ack: mark } of items) {
     if (mark.workshopUpTo) {

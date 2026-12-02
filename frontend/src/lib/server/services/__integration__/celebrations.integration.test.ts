@@ -217,9 +217,10 @@ describe('the level celebration (integration)', () => {
 
 /**
  * A badge earned is announced once (#556): owed from the moment it is awarded,
- * on the stage when it rewards an effort, with what the duck says of it in
- * the collection, and marked for the badges a page showed and no other. An
- * admin looking through the session marks nothing.
+ * on the stage when it rewards an effort and in the duck's bubble when it
+ * rewards a visit, with what the duck says of it in the collection, and
+ * marked for the badges a page showed and no other. An admin looking through
+ * the session marks nothing.
  */
 describe('the announcement of an earned badge (integration)', () => {
   const stamp = Date.now();
@@ -342,7 +343,7 @@ describe('the announcement of an earned badge (integration)', () => {
     expect(await seen(id, key)).toEqual(told);
   });
 
-  it("announces several badges in one scene, an archived one its holder keeps among them, and leaves a visit's owed", async () => {
+  it('announces several badges in one scene, an archived one its holder keeps among them, and only says the ones a visit earned', async () => {
     const id = await talent();
     const first = await badge('premier');
     const kept = await badge('garde', { archived: true });
@@ -351,6 +352,8 @@ describe('the announcement of an earned badge (integration)', () => {
     for (const key of [first, kept, streak, retired]) await award(id, key);
 
     const owed = await pending(id);
+    // Coming to Jump is not celebrated, nor is a badge on a counter the code
+    // no longer holds: both are told in the duck's bubble, never on stage.
     expect(owed).toEqual([
       expect.objectContaining({
         kind: 'badges',
@@ -360,14 +363,18 @@ describe('the announcement of an earned badge (integration)', () => {
         ],
         ack: { badges: [first, kept] },
       }),
+      expect.objectContaining({
+        kind: 'badgeNotice',
+        badges: [
+          expect.objectContaining({ key: streak }),
+          expect.objectContaining({ key: retired }),
+        ],
+        ack: { badges: [streak, retired] },
+      }),
     ]);
 
     await markCelebrationsPlayed(id, ackOf(owed));
     expect(await pending(id)).toEqual([]);
-    // Coming to Jump is not celebrated, nor is a badge on a counter the code
-    // no longer holds: neither was played, so neither is marked told.
-    expect(await seen(id, streak)).toBeNull();
-    expect(await seen(id, retired)).toBeNull();
   });
 
   it('marks the badges a page showed, and owes the one awarded meanwhile', async () => {

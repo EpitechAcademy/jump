@@ -162,6 +162,14 @@ export type CollectedBadge = {
 export type OwedBadge = { badge: CollectedBadge; rewards: BadgeReward };
 
 /**
+ * What heads the announcement of `count` badges, wherever the duck makes it:
+ * over the stickers on his stage, in his bubble, and for a screen reader.
+ */
+export function newBadgesHeading(count: number): string {
+  return count === 1 ? 'Nouveau badge' : `${count} nouveaux badges`;
+}
+
+/**
  * The most badges one page load announces, and one acknowledgement marks: far
  * above a catalogue the PO writes by the score, and what keeps the two
  * agreeing, since an acknowledgement refused for its size would leave its

@@ -921,7 +921,10 @@ a visit.
 **His bubble is a speech bubble** (`MascotBubble`): the card's surface with a
 2px `primary` outline and a tail pointing at him, his words in the mono face,
 bold, in `primary`. One shape wherever he speaks, so the words read as his and
-never as the page's. Where he is drawn in a page (the welcome screen, a
+never as the page's. When he tells of a badge a visit earned (#556), the
+bubble names it above his line, an overline and the name in Anton, in the
+page's ink rather than `primary`: they are the code's figures, not his words,
+and there is no sticker in it. Where he is drawn in a page (the welcome screen, a
 check-in), he and his bubble are rendered with the page and enter by CSS from
 the first paint, the bubble after his entrance: they hold their room from the
 start, and the page under them never moves.

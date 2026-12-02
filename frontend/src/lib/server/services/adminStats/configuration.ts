@@ -1198,7 +1198,7 @@ export async function getBadges(
         .map(([key, label]) => `« ${key} » (${label})`)
         .join(
           ', ',
-        )}, et ce que l'atteindre récompense (« rewards ») : « effort », quelque chose que le talent a fait, ou « visit », être venu sur Jump. « counter » est la clé que prend write_badge.`,
+        )}, et ce que l'atteindre récompense (« rewards ») : « effort », quelque chose que le talent a fait, que son canard lui annonce sur sa scène, ou « visit », être venu sur Jump, qu'il lui dit seulement dans sa bulle. « counter » est la clé que prend write_badge.`,
     ),
     badges: metric(
       badges,
