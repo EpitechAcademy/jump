@@ -130,6 +130,17 @@ export function isBadgeCounterKey(key: string): key is BadgeCounterKey {
   return Object.hasOwn(BADGE_COUNTERS, key);
 }
 
+/**
+ * What a badge on `counterKey` rewards. A key the catalogue no longer holds
+ * (a counter retired in code) reads as a visit: the quiet answer, for a badge
+ * the code can no longer vouch for as an effort.
+ */
+export function badgeRewardOf(counterKey: string): BadgeReward {
+  return isBadgeCounterKey(counterKey)
+    ? BADGE_COUNTERS[counterKey].rewards
+    : 'visit';
+}
+
 /** One badge as the talent's collection draws it, and as the duck explains it. */
 export type CollectedBadge = {
   key: string;
@@ -143,6 +154,20 @@ export type CollectedBadge = {
   /** The duck's live lines about it, for the state it is in for this talent. */
   lines: string[];
 };
+
+/**
+ * A badge a talent earned and has not been told of (#556), with what its
+ * counter rewards: what decides how the duck tells them.
+ */
+export type OwedBadge = { badge: CollectedBadge; rewards: BadgeReward };
+
+/**
+ * The most badges one page load announces, and one acknowledgement marks: far
+ * above a catalogue the PO writes by the score, and what keeps the two
+ * agreeing, since an acknowledgement refused for its size would leave its
+ * badges owed, and announced again on every page.
+ */
+export const BADGE_ANNOUNCEMENT_MAX = 100;
 
 /** A talent's collection (#551), what `loadBadgeCollection` hands the page. */
 export type BadgeCollection = {

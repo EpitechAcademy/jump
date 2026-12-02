@@ -3,7 +3,7 @@
   the middle of the screen, drawn large (`atlas="stage"`). One stage for every
   celebration, so two never overlap and each plays once: the XP of each source
   (`activityXp`, `dailyGameXp`…) and the level they reach, as
-  `stageCelebrations` lays them out.
+  `stageCelebrations` lays them out, then the badges they earned (#556).
 
   A celebration is a gift, not a receipt, so it comes in beats, and what is
   won always comes before what he says about it:
@@ -13,7 +13,11 @@
     - an amount that takes the talent past a level fills its bar to the end,
       and the new level's badge comes out of it with confetti and a second
       hop; then his one line, the level's;
-    - a level reached by XP with no celebration of its own is revealed alone.
+    - a level reached by XP with no celebration of its own is revealed alone;
+    - the badges earned are stuck above him, one sheet whatever their number
+      (`StageBadges`), a scene with nothing of the amount's in it: no count,
+      no bar, no confetti. Alone, a badge gets the line he says of it in the
+      collection; several get one line for the lot.
   The bar is never shown without the amount filling it: alone, it read as a
   page loading. And an amount and the level it reached are one gesture, not
   two scenes and two lines in a row. Everything said at once was read as
@@ -56,13 +60,21 @@
   import { typeset } from '#lib/domain/typography.ts';
   import {
     ackOf,
+    badgeCelebration,
+    badgeKeyOf,
     levelKey,
+    type BadgeCelebration,
     type Celebration,
     type ReachedLevel,
   } from '#lib/domain/celebrations.ts';
   import EpiDuck, { STAGE_ATLAS_URL } from './EpiDuck.svelte';
   import MascotBubble from './MascotBubble.svelte';
-  import { useMascot } from './mascotController.svelte.ts';
+  import StageBadges, {
+    BADGE_GHOST_MS,
+    BADGE_STICK_MS,
+    badgeSpreadMs,
+  } from './StageBadges.svelte';
+  import { badgeQuestionOf, useMascot } from './mascotController.svelte.ts';
   import { ackCelebrations } from './celebrations.remote';
 
   let {
@@ -82,9 +94,10 @@
   const BAR_FILL_MS = 800;
   /** The breath between what is won and what he says about it. */
   const LINE_DELAY_MS = 800;
-  /** How long his line holds once said: an amount's, then a level's. */
+  /** How long his line holds once said: an amount's, a level's, a badge's. */
   const XP_LINE_MS = 2800;
   const LEVEL_LINE_MS = 3600;
+  const BADGE_LINE_MS = 3600;
   const LANDING_MS = 650;
   /** Lets the page settle before the first beat. */
   const SETTLE_MS = 300;
@@ -120,12 +133,20 @@
   // What this page already took into the queue, so a revalidation that brings
   // the same rewards back (their mark not yet committed) never plays them
   // twice. By each item's identity (`key`), never by its moment: a second
-  // challenge won on another device is not the first one again.
+  // challenge won on another device is not the first one again. And badge by
+  // badge, since their scene holds several: a revalidation that brings one
+  // more announces that one alone.
   const seen = new Set<string>();
 
   /** The items of `celebrations` this page has not queued yet. */
   function fresh(celebrations: readonly Celebration[]): Celebration[] {
     return celebrations.flatMap((item): Celebration[] => {
+      if (item.kind === 'badges') {
+        const left = badgeCelebration(
+          item.badges.filter((badge) => once(badgeKeyOf(badge))),
+        );
+        return left ? [left] : [];
+      }
       if (!once(item.key)) return [];
       // A level this page already revealed is not revealed again by a later
       // amount: the amount still fills its bar.
@@ -213,10 +234,17 @@
       release = mascot?.enterStage() ?? null;
       while (queue.length > 0) {
         const item = queue.shift()!;
-        if (item.kind === 'xp') await showXp(item);
-        else {
-          current = item;
-          await showLevel(item);
+        switch (item.kind) {
+          case 'xp':
+            await showXp(item);
+            break;
+          case 'level':
+            current = item;
+            await showLevel(item);
+            break;
+          case 'badges':
+            await showBadges(item);
+            break;
         }
       }
       await land();
@@ -267,6 +295,40 @@
       mascot?.lineFor({ moment: 'levelUp', tokens: { niveau: level.level } }) ??
       null;
     await wait(LEVEL_LINE_MS);
+  }
+
+  /**
+   * The badges are stuck above him, and he hops as the first one lands; then
+   * his line, once the last has landed. In place of whatever stood there: a
+   * level revealed just before gives way to them.
+   */
+  async function showBadges(item: BadgeCelebration) {
+    line = null;
+    revealed = null;
+    current = item;
+    await wait(BADGE_GHOST_MS);
+    hop();
+    await wait(badgeSpreadMs(item.badges.length) + BADGE_STICK_MS);
+    await wait(LINE_DELAY_MS);
+    line = badgesLine(item);
+    await wait(BADGE_LINE_MS);
+  }
+
+  /**
+   * What he says of the badges on stage. Alone, a badge gets what he says of
+   * it in the collection: one of its own lines, else its condition, so the
+   * talent hears why it is theirs. Several get the one line of the lot, or
+   * his silence when the PO wrote none.
+   */
+  function badgesLine({ badges }: BadgeCelebration): string | null {
+    if (!mascot) return null;
+    if (badges.length === 1) {
+      return mascot.badgeLineFor(badgeQuestionOf(badges[0]));
+    }
+    return mascot.lineFor({
+      moment: 'severalBadgesEarned',
+      tokens: { nombre: String(badges.length) },
+    });
   }
 
   /** His hop of joy, the lane's, at the stage's size. */
@@ -328,12 +390,21 @@
     };
   });
 
+  /** The badges on stage, named: the sheet itself is hidden from a reader. */
+  function badgesSpoken({ badges }: BadgeCelebration): string {
+    const names = badges.map((badge) => badge.label).join(', ');
+    return badges.length === 1
+      ? `Nouveau badge : ${names}.`
+      : `${badges.length} nouveaux badges : ${names}.`;
+  }
+
   /** What a screen reader hears of the beat on screen. */
   let spoken = $derived.by(() => {
     if (!current) return '';
     const parts = [
       current.kind === 'xp' ? `+${current.xp} XP.` : '',
       revealed ? `Niveau ${revealed.level} atteint.` : '',
+      current.kind === 'badges' ? badgesSpoken(current) : '',
       line ?? '',
     ];
     return parts.filter(Boolean).join(' ');
@@ -358,8 +429,9 @@
     <div
       class="pointer-events-none relative flex w-full max-w-sm flex-col items-center text-center"
     >
-      <!-- What was won: one room for the amount and its bar, then the badge,
-           so none of them moves him when it gives way to the next. -->
+      <!-- What was won: one room for the amount and its bar, the level's
+           badge, then the badges earned, so none of them moves him when it
+           gives way to the next. -->
       <div
         class="grid h-44 w-full place-items-center transition-opacity duration-200 *:col-start-1 *:row-start-1 {landing
           ? 'opacity-0'
@@ -401,6 +473,11 @@
                 </div>
               {/if}
             </div>
+          {/key}
+        {:else if current.kind === 'badges'}
+          <!-- Keyed: a second sheet, come with a revalidation, lands anew. -->
+          {#key current}
+            <StageBadges badges={current.badges} />
           {/key}
         {/if}
       </div>

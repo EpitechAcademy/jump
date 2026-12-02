@@ -7,7 +7,8 @@
   // in its colours, tilted a little and lifted by a shadow, the way a sticker
   // sits on a page; still to earn, its silhouette, so the talent sees there is
   // something to find without being shown what: black on the light page as
-  // the mockup has it, and white on the dark one, where black would vanish.
+  // the mockup has it, and white on the dark one, where black would vanish,
+  // as on the duck's stage, which is dark whatever the theme (`.on-dark`).
   // The drawing is the PO's, the frame is `badgeStickerSvg`, and the two
   // states are classes here, as the preview an admin is shown restates them
   // (`badgeStickerPreview.ts`).
@@ -43,7 +44,7 @@
     'block size-16 shrink-0 [&_svg]:size-full',
     earned
       ? [tilt, 'drop-shadow-[0_2px_3px_rgb(11_13_20/0.28)]']
-      : 'opacity-12 brightness-0 dark:invert',
+      : 'opacity-12 brightness-0 dark:invert [.on-dark_&]:invert',
     className,
   )}
 >

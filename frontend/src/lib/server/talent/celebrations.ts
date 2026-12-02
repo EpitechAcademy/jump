@@ -4,11 +4,14 @@
  * level they reached revealed by the amount that crossed into it
  * (`stageCelebrations`), and what marks each one played once it is shown.
  *
+ * And the badges they earned and have not been told of (#556), after the XP
+ * that may have earned them: one scene for those that reward an effort.
+ *
  * One loader for every page that celebrates, so a reward is celebrated on the
  * first of them the talent opens and never twice. Each source keeps its own
  * mark, raised only: an activity's `xpCelebrated`, a challenge's `xpSeenAt`
- * and `rankXpSeenAt`, the arrival's one-shot cookie, and the level's
- * `Talent.levelCelebratedXp`.
+ * and `rankXpSeenAt`, the arrival's one-shot cookie, the level's
+ * `Talent.levelCelebratedXp`, and a badge's `Badge_Award.seenAt`.
  */
 import type { Cookies } from '@sveltejs/kit';
 import { prisma } from '#lib/server/db.ts';
@@ -23,8 +26,12 @@ import {
   markMinigameRankRewardsSeen,
   markMinigameRewardsSeen,
 } from '#lib/server/services/minigameService.ts';
+import { markBadgeAwardsSeen } from '#lib/server/services/badgeAwards.ts';
+import { loadOwedBadges } from '#lib/server/talent/badgeCollection.ts';
+import { toDateKey } from '#lib/domain/planningTime.ts';
 import { WELCOME_XP_BONUS } from '#lib/domain/xp.ts';
 import {
+  badgeCelebration,
   stageCelebrations,
   xpGains,
   type Celebration,
@@ -36,17 +43,20 @@ import type { CelebrationAck } from '#lib/validation/celebrations.ts';
  * What the talent has to see celebrated, in the order the stage plays it,
  * each item with its mark (`ackOf`). Empty when nothing is owed. Consumes the
  * arrival's one-shot cookie, so it is called by a page load that shows the
- * stage.
+ * stage. `timeZone` is the talent's own: the day the duck's lines about a
+ * badge are live on, and the month a badge was earned in.
  */
 export async function loadPendingCelebrations(
   talent: { id: string; xp: number; levelCelebratedXp: number },
   cookies: Cookies,
+  timeZone: string,
 ): Promise<Celebration[]> {
-  const [arrival, workshop, rank, daily] = await Promise.all([
+  const [arrival, workshop, rank, daily, badges] = await Promise.all([
     consumeArrivalCelebration(cookies) ? arrivalXp(talent.id) : null,
     getUnseenWorkshopReward(talent.id),
     getUnseenMinigameRankReward(talent.id),
     getUnseenMinigameReward(talent.id),
+    loadOwedBadges(talent.id, toDateKey(new Date(), timeZone), timeZone),
   ]);
 
   const gains: XpGain[] = [];
@@ -57,7 +67,14 @@ export async function loadPendingCelebrations(
   // into a level is the one that reveals it.
   if (daily) gains.push(xpGains.daily(daily.publicationId, daily.xp));
   if (rank) gains.push(xpGains.rank(rank.publicationId, rank.xp));
-  return stageCelebrations(gains, talent);
+  // After the XP and the level: a badge is often what those amounts added up
+  // to. A badge that rewards a visit is not a celebration, and is left owed.
+  const earned = badgeCelebration(
+    badges
+      .filter((owed) => owed.rewards === 'effort')
+      .map((owed) => owed.badge),
+  );
+  return [...stageCelebrations(gains, talent), ...(earned ? [earned] : [])];
 }
 
 /** The arrival's XP, the early-arrival bonus read off its grant. */
@@ -84,6 +101,7 @@ export async function markCelebrationsPlayed(
     ack.workshopUpTo && markWorkshopRewardsSeen(talentId, ack.workshopUpTo),
     ack.daily && markMinigameRewardsSeen(talentId, ack.daily),
     ack.rank && markMinigameRankRewardsSeen(talentId, ack.rank),
+    ack.badges && markBadgeAwardsSeen(prisma, talentId, ack.badges, new Date()),
     ack.levelUpTo !== undefined &&
       prisma.talent.updateMany({
         where: { id: talentId, levelCelebratedXp: { lt: ack.levelUpTo } },

@@ -2,10 +2,13 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '#lib/server/db.ts';
 import type { DateKey } from '#lib/domain/planningTime.ts';
 import {
+  BADGE_ANNOUNCEMENT_MAX,
   badgeEarnedMonth,
   badgeGroupRank,
+  badgeRewardOf,
   type BadgeCollection,
   type CollectedBadge,
+  type OwedBadge,
 } from '#lib/domain/badges.ts';
 import { liveMascotLineWhere } from '#lib/server/services/mascotService.ts';
 
@@ -18,6 +21,7 @@ function collectedBadgeSelect(talentId: string, today: DateKey) {
     key: true,
     label: true,
     condition: true,
+    groupKey: true,
     art: true,
     awards: { where: { talentId }, select: { awardedAt: true } },
     lines: {
@@ -56,6 +60,18 @@ function collectedBadgeOf(
 }
 
 /**
+ * The collection's order: by group, then as the query ordered them, which is
+ * the order the PO created them in.
+ */
+function inCollectionOrder<Row extends { groupKey: string }>(
+  rows: Row[],
+): Row[] {
+  return rows.sort(
+    (a, b) => badgeGroupRank(a.groupKey) - badgeGroupRank(b.groupKey),
+  );
+}
+
+/**
  * A talent's Epidex on Mon parcours (#551): every live badge, earned or still
  * to earn, and the archived ones this talent earned, which stay theirs with
  * their day (an archived badge nobody gave them is gone from their
@@ -80,17 +96,44 @@ export async function loadBadgeCollection(
       OR: [{ archivedAt: null }, { awards: { some: { talentId } } }],
     },
     orderBy: [{ createdAt: 'asc' }, { key: 'asc' }],
-    select: {
-      ...collectedBadgeSelect(talentId, today),
-      groupKey: true,
-    },
+    select: collectedBadgeSelect(talentId, today),
   });
 
-  const badges = rows
-    .sort((a, b) => badgeGroupRank(a.groupKey) - badgeGroupRank(b.groupKey))
-    .map((row) => collectedBadgeOf(row, timeZone));
+  const badges = inCollectionOrder(rows).map((row) =>
+    collectedBadgeOf(row, timeZone),
+  );
   return {
     badges,
     earned: badges.filter((badge) => badge.earnedOn !== null).length,
   };
+}
+
+/**
+ * The badges this talent earned and has not been told of (#556), in the
+ * collection's order, each as the collection draws it, with the lines the
+ * duck may say of it today and what its counter rewards. An archived badge is
+ * among them: it stays with its holders, so it is still theirs to be told of.
+ *
+ * Read by the pages that announce a badge (`loadPendingCelebrations`), so the
+ * lines travel with the badges owed and no other: the voice every page
+ * carries still never grows with the catalogue (`loadMascotVoice`).
+ */
+export async function loadOwedBadges(
+  talentId: string,
+  today: DateKey,
+  timeZone: string,
+): Promise<OwedBadge[]> {
+  const rows = await prisma.badge_Definition.findMany({
+    where: { awards: { some: { talentId, seenAt: null } } },
+    orderBy: [{ createdAt: 'asc' }, { key: 'asc' }],
+    take: BADGE_ANNOUNCEMENT_MAX,
+    select: {
+      ...collectedBadgeSelect(talentId, today),
+      counterKey: true,
+    },
+  });
+  return inCollectionOrder(rows).map((row) => ({
+    badge: collectedBadgeOf(row, timeZone),
+    rewards: badgeRewardOf(row.counterKey),
+  }));
 }

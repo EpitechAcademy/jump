@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { ackOf, stageCelebrations, xpGains } from './celebrations';
+import {
+  ackOf,
+  badgeCelebration,
+  badgeKeyOf,
+  levelKey,
+  stageCelebrations,
+  xpGains,
+} from './celebrations';
+import type { CollectedBadge } from './badges';
 
 /**
  * What the duck's stage plays (#540): an amount fills the level bar it moved,
@@ -112,6 +120,55 @@ describe('ackOf', () => {
     });
     expect(ackOf(items.slice(0, 1))).toEqual({
       workshopUpTo: [{ activityId: 'a1', amount: 100 }],
+    });
+  });
+});
+
+/**
+ * The badges a talent earned are announced in one scene (#556), whatever
+ * their number, marked by the keys of the badges it shows.
+ */
+describe('badgeCelebration', () => {
+  const badge = (key: string): CollectedBadge => ({
+    key,
+    label: key,
+    condition: `Condition de ${key}`,
+    art: '',
+    earnedOn: 'novembre 2026',
+    lines: [],
+  });
+
+  it('is no scene at all when no badge is owed', () => {
+    expect(badgeCelebration([])).toBeNull();
+  });
+
+  it('is one scene for several badges, in the order given, marked by their keys', () => {
+    const badges = [badge('high-five'), badge('addict')];
+    expect(badgeCelebration(badges)).toEqual({
+      kind: 'badges',
+      badges,
+      key: 'badges:addict,high-five',
+      ack: { badges: ['high-five', 'addict'] },
+    });
+  });
+
+  // A page keeps one set of what it already took, for every kind of item.
+  it('tells a badge from the level of the same name', () => {
+    expect(badgeKeyOf(badge('Maker'))).not.toBe(levelKey('Maker'));
+  });
+
+  it('acknowledges the badges of every scene with the other marks of a page', () => {
+    const scenes = [
+      badgeCelebration([badge('high-five')])!,
+      badgeCelebration([badge('addict'), badge('champion')])!,
+    ];
+    const amounts = stageCelebrations([xpGains.daily('pub-1', 100)], {
+      xp: 300,
+      levelCelebratedXp: 200,
+    });
+    expect(ackOf([...amounts, ...scenes])).toEqual({
+      daily: 'pub-1',
+      badges: ['high-five', 'addict', 'champion'],
     });
   });
 });

@@ -77,7 +77,7 @@ describe('the level celebration (integration)', () => {
   const row = (id: string) =>
     prisma.talent.findUniqueOrThrow({ where: { id } });
   const pending = async (id: string) =>
-    loadPendingCelebrations(await row(id), noCookies);
+    loadPendingCelebrations(await row(id), noCookies, 'Europe/Paris');
 
   it('celebrates a level reached once, and never again', async () => {
     const id = await nearlyMaker();
@@ -212,5 +212,203 @@ describe('the level celebration (integration)', () => {
         ack: { daily: later },
       }),
     ]);
+  });
+});
+
+/**
+ * A badge earned is announced once (#556): owed from the moment it is awarded,
+ * on the stage when it rewards an effort, with what the duck says of it in
+ * the collection, and marked for the badges a page showed and no other. An
+ * admin looking through the session marks nothing.
+ */
+describe('the announcement of an earned badge (integration)', () => {
+  const stamp = Date.now();
+  const TZ = 'Europe/Paris';
+  const talentIds: string[] = [];
+  const badgeKeys: string[] = [];
+  const DISC =
+    '<circle cx="40" cy="40" r="36" fill="#013afb" stroke="#ffffff" stroke-width="5"></circle>';
+  const noCookies = {
+    get: () => undefined,
+    delete: () => {},
+  } as unknown as Cookies;
+  const awardedAt = new Date('2026-11-20T10:00:00Z');
+
+  beforeAll(() => assertTestDatabase());
+
+  afterAll(async () => {
+    try {
+      await prisma.talent.deleteMany({ where: { id: { in: talentIds } } });
+      await prisma.badge_Definition.deleteMany({
+        where: { key: { in: badgeKeys } },
+      });
+    } catch {
+      // ignore: the test database is disposable
+    }
+  });
+
+  async function talent(): Promise<string> {
+    const created = await prisma.talent.create({
+      data: {
+        prenom: 'Lina',
+        nom: `Badge ${stamp}-${talentIds.length}`,
+        niveau: '4eme',
+        welcomeSeenAt: new Date(),
+        charterAcceptedAt: new Date(),
+      },
+    });
+    talentIds.push(created.id);
+    return created.id;
+  }
+
+  /** A badge, with one line for each state when `spoken`. */
+  async function badge(
+    name: string,
+    options: { counterKey?: string; archived?: boolean; spoken?: boolean } = {},
+  ): Promise<string> {
+    const key = `cel-${name}-${stamp}`;
+    badgeKeys.push(key);
+    await prisma.badge_Definition.create({
+      data: {
+        key,
+        label: `${name} ${stamp}`,
+        condition: `Condition de ${name}`,
+        groupKey: 'succes',
+        art: DISC,
+        counterKey: options.counterKey ?? 'finishedActivities',
+        threshold: 1,
+        archivedAt: options.archived ? new Date() : null,
+        // In the order they are written: the collection's order.
+        createdAt: new Date(stamp + badgeKeys.length * 1000),
+        lines: options.spoken
+          ? {
+              create: [
+                { momentKey: 'badgeEarned', text: `Bravo pour ${name} !` },
+                { momentKey: 'badgeToEarn', text: `Va chercher ${name}.` },
+              ],
+            }
+          : undefined,
+      },
+    });
+    return key;
+  }
+
+  const award = (talentId: string, badgeKey: string) =>
+    prisma.badge_Award.create({ data: { talentId, badgeKey, awardedAt } });
+  const pending = async (id: string) =>
+    loadPendingCelebrations(
+      await prisma.talent.findUniqueOrThrow({ where: { id } }),
+      noCookies,
+      TZ,
+    );
+  const seen = async (talentId: string, badgeKey: string) =>
+    (
+      await prisma.badge_Award.findUniqueOrThrow({
+        where: { talentId_badgeKey: { talentId, badgeKey } },
+      })
+    ).seenAt;
+
+  it('owes an earned badge its scene once, with what the duck says of it earned', async () => {
+    const id = await talent();
+    const key = await badge('solo', { spoken: true });
+    expect(await pending(id)).toEqual([]);
+
+    await award(id, key);
+    const owed = await pending(id);
+    expect(owed).toEqual([
+      {
+        kind: 'badges',
+        badges: [
+          {
+            key,
+            label: `solo ${stamp}`,
+            condition: 'Condition de solo',
+            art: DISC,
+            earnedOn: 'novembre 2026',
+            lines: ['Bravo pour solo !'],
+          },
+        ],
+        key: `badges:${key}`,
+        ack: { badges: [key] },
+      },
+    ]);
+
+    await markCelebrationsPlayed(id, ackOf(owed));
+    expect(await pending(id)).toEqual([]);
+
+    // A stale tab acknowledging it again: the day it was first told stands.
+    const told = await seen(id, key);
+    await markCelebrationsPlayed(id, ackOf(owed));
+    expect(await seen(id, key)).toEqual(told);
+  });
+
+  it("announces several badges in one scene, an archived one its holder keeps among them, and leaves a visit's owed", async () => {
+    const id = await talent();
+    const first = await badge('premier');
+    const kept = await badge('garde', { archived: true });
+    const streak = await badge('serie', { counterKey: 'signInStreak' });
+    const retired = await badge('retire', { counterKey: 'compteur-retire' });
+    for (const key of [first, kept, streak, retired]) await award(id, key);
+
+    const owed = await pending(id);
+    expect(owed).toEqual([
+      expect.objectContaining({
+        kind: 'badges',
+        badges: [
+          expect.objectContaining({ key: first, lines: [] }),
+          expect.objectContaining({ key: kept }),
+        ],
+        ack: { badges: [first, kept] },
+      }),
+    ]);
+
+    await markCelebrationsPlayed(id, ackOf(owed));
+    expect(await pending(id)).toEqual([]);
+    // Coming to Jump is not celebrated, nor is a badge on a counter the code
+    // no longer holds: neither was played, so neither is marked told.
+    expect(await seen(id, streak)).toBeNull();
+    expect(await seen(id, retired)).toBeNull();
+  });
+
+  it('marks the badges a page showed, and owes the one awarded meanwhile', async () => {
+    const id = await talent();
+    const shown = await badge('montre');
+    const later = await badge('ensuite');
+    await award(id, shown);
+    const owed = await pending(id);
+
+    // Awarded while the scene played: the page never drew it.
+    await award(id, later);
+    await markCelebrationsPlayed(id, ackOf(owed));
+
+    expect(await pending(id)).toEqual([
+      expect.objectContaining({ ack: { badges: [later] } }),
+    ]);
+    // Nor does it mark another talent's award of the badge it showed.
+    const other = await talent();
+    await award(other, shown);
+    await markCelebrationsPlayed(id, ackOf(owed));
+    expect(await seen(other, shown)).toBeNull();
+  });
+
+  it('marks no badge told when an admin looks through the session', async () => {
+    const { ackCelebrations } =
+      await import('#lib/components/mascot/celebrations.remote.ts');
+    const id = await talent();
+    const key = await badge('apercu');
+    await award(id, key);
+    const owed = await pending(id);
+    const who = (await prisma.talent.findUniqueOrThrow({
+      where: { id },
+    })) as unknown as App.Locals['talent'];
+
+    callAs({ talent: who, session: { impersonatedBy: 'admin-1' } as never });
+    await ackCelebrations(ackOf(owed));
+    expect(await seen(id, key)).toBeNull();
+    expect(await pending(id)).toEqual(owed);
+
+    callAs({ talent: who });
+    await ackCelebrations(ackOf(owed));
+    expect(await seen(id, key)).not.toBeNull();
   });
 });

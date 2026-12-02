@@ -9,6 +9,10 @@
  * as two scenes. A level reached by XP that is not celebrated (an admin's
  * grant, a reward with no moment of its own) is revealed alone, with no bar.
  *
+ * Badges earned and not yet announced are one more scene, after the amounts
+ * and the level (#556): one scene whatever their number, so several badges
+ * earned at once never become a queue of scenes.
+ *
  * Each celebration carries what tells it from another (`key`) and the mark
  * that records it played (`ack`), so a page acknowledges exactly what it
  * plays, and a second reward of the same kind is never taken for the first.
@@ -26,6 +30,7 @@ import {
   type JumpLevel,
   type LevelTone,
 } from './xp';
+import type { CollectedBadge } from './badges';
 import type { CelebrationAck } from '#lib/validation/celebrations.ts';
 
 /** The moments an amount of XP is celebrated at, each with its own line. */
@@ -121,7 +126,41 @@ export type LevelCelebration = {
   ack: CelebrationAck;
 } & ReachedLevel;
 
-export type Celebration = XpCelebration | LevelCelebration;
+/**
+ * Badges the talent earned and has not been told of, revealed together, in
+ * the collection's order. Only badges that reward an effort: one that rewards
+ * a visit is never played on the stage (`BadgeReward`).
+ */
+export type BadgeCelebration = {
+  kind: 'badges';
+  badges: CollectedBadge[];
+  key: string;
+  ack: CelebrationAck;
+};
+
+export type Celebration = XpCelebration | LevelCelebration | BadgeCelebration;
+
+/** What tells a badge's announcement from another's, whatever scene it is in. */
+export function badgeKeyOf(badge: Pick<CollectedBadge, 'key'>): string {
+  return `badge:${badge.key}`;
+}
+
+/**
+ * The one scene `badges` are announced in, marked by their keys, or null when
+ * there is none to announce.
+ */
+export function badgeCelebration(
+  badges: readonly CollectedBadge[],
+): BadgeCelebration | null {
+  if (badges.length === 0) return null;
+  const keys = badges.map((badge) => badge.key);
+  return {
+    kind: 'badges',
+    badges: [...badges],
+    key: `badges:${[...keys].sort().join(',')}`,
+    ack: { badges: keys },
+  };
+}
 
 /**
  * The celebrations of `gains`, played in their order, for a talent now at
@@ -195,6 +234,7 @@ export function ackOf(items: readonly Celebration[]): CelebrationAck {
     if (mark.workshopUpTo) {
       ack.workshopUpTo = [...(ack.workshopUpTo ?? []), ...mark.workshopUpTo];
     }
+    if (mark.badges) ack.badges = [...(ack.badges ?? []), ...mark.badges];
     if (mark.daily) ack.daily = mark.daily;
     if (mark.rank) ack.rank = mark.rank;
     if (mark.levelUpTo !== undefined) {
