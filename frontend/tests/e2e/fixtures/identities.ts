@@ -129,6 +129,34 @@ export const E2E = {
     prenom: 'Noa',
   },
   /**
+   * Onboarded like `talentIdle`, and holding three badges nobody has told
+   * them of (`badges` below): the duck owes them their announcement (#556).
+   * Their own talent, so no other spec opens a page under a scene.
+   */
+  talentBadged: {
+    userId: 'e2e-user-talent-badged',
+    talentId: 'e2e-talent-badged',
+    email: `talent-badged${E2E_DOMAIN}`,
+    nom: 'BADGETEST',
+    prenom: 'Mila',
+  },
+  /**
+   * The badges `talentBadged` holds: two an effort earned and one a visit
+   * did. Their thresholds are out of reach, so no act of another spec's
+   * talent ever earns one: the awards are the fixture's.
+   */
+  badges: {
+    efforts: [
+      { key: 'e2e-badge-premier', label: 'Premier badge E2E' },
+      { key: 'e2e-badge-second', label: 'Second badge E2E' },
+    ],
+    visit: {
+      key: 'e2e-badge-serie',
+      label: 'Série E2E',
+      condition: 'Ouvrir Jump 999 jours d’affilée',
+    },
+  },
+  /**
    * Onboarded, came to an event weeks ago, enrolled in nothing to come: the
    * hero invites them to the event their campus points at.
    */
@@ -200,6 +228,7 @@ export const E2E_ACCOUNTS = [
   E2E.admin,
   E2E.talentReady,
   E2E.talentIdle,
+  E2E.talentBadged,
   E2E.talentInvited,
   E2E.talentGeneric,
   E2E.talentFresh,

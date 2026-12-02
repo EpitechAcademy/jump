@@ -74,6 +74,11 @@ export async function purgeE2eData(): Promise<void> {
   await prisma.bauth_user.deleteMany({
     where: { email: { endsWith: E2E_DOMAIN } },
   });
+  // The badges after the talents: an award Restricts onto its badge, and goes
+  // with its talent.
+  await prisma.badge_Definition.deleteMany({
+    where: { key: { in: E2E_BADGE_KEYS } },
+  });
   // The activities last, then their host: the link and the participation both
   // Restrict onto an activity, so it cannot go before the event (which
   // cascades the link) and the talents (which cascade the participation), and
@@ -96,6 +101,10 @@ export async function purgeE2eData(): Promise<void> {
   });
   await prisma.feedback_Form.deleteMany({ where: { id: E2E.feedbackFormId } });
 }
+
+const E2E_BADGE_KEYS = [...E2E.badges.efforts, E2E.badges.visit].map(
+  (badge) => badge.key,
+);
 
 /** A day `offset` days from today on the campus clock, stored as the sync does. */
 function campusDay(offset: number): { date: Date; endDate: Date } {
@@ -433,6 +442,79 @@ export async function seedE2eData(): Promise<void> {
       },
     },
   });
+
+  // Signed like the one above, and holding three badges awarded a moment ago
+  // that nobody has told them of (#556). The awards are written here rather
+  // than earned: what is under test is their announcement, and a threshold
+  // nobody reaches keeps every other talent of the suite clear of them.
+  await prisma.bauth_user.create({
+    data: {
+      id: E2E.talentBadged.userId,
+      email: E2E.talentBadged.email,
+      emailVerified: true,
+      role: 'student',
+      name: `${E2E.talentBadged.prenom} ${E2E.talentBadged.nom}`,
+      talent: {
+        create: {
+          id: E2E.talentBadged.talentId,
+          nom: E2E.talentBadged.nom,
+          prenom: E2E.talentBadged.prenom,
+          niveau: 'Terminale',
+          ...dossierComplete,
+          charterAcceptedAt: now,
+          welcomeSeenAt: now,
+          onboardingSchoolYear: schoolYear,
+          parentEmail: `parent-badged${E2E_DOMAIN}`,
+          parentRulesSignedAt: now,
+          imageRightsDecision: 'accepted',
+          imageRightsDecidedAt: now,
+          onboardingRecords: {
+            create: {
+              schoolYear,
+              ...dossierComplete,
+              parentRulesSignedAt: now,
+              imageRightsDecision: 'accepted',
+              imageRightsDecidedAt: now,
+            },
+          },
+          participations: {
+            create: {
+              eventId: E2E.upcomingEventId,
+              campusId: E2E.campusId,
+              sfMemberStatus: 'READY',
+            },
+          },
+        },
+      },
+    },
+  });
+  const badgeRows = [
+    ...E2E.badges.efforts.map((badge) => ({
+      ...badge,
+      condition: 'Terminer 999 activités',
+      counterKey: 'finishedActivities',
+    })),
+    { ...E2E.badges.visit, counterKey: 'signInStreak' },
+  ];
+  for (const [index, badge] of badgeRows.entries()) {
+    await prisma.badge_Definition.create({
+      data: {
+        key: badge.key,
+        label: badge.label,
+        condition: badge.condition,
+        groupKey: 'succes',
+        // A drawing `screenBadgeArt` stores as written.
+        art: '<circle cx="40" cy="40" r="36" fill="#013afb" stroke="#ffffff" stroke-width="5"></circle>',
+        counterKey: badge.counterKey,
+        threshold: 999,
+        // A second apart: the collection's order is the order of creation.
+        createdAt: new Date(now.getTime() + index * 1000),
+        awards: {
+          create: { talentId: E2E.talentBadged.talentId, awardedAt: now },
+        },
+      },
+    });
+  }
 
   // Signed like the two above, each enrolled only in an event weeks ago on
   // their campus: nothing of their own to come, so the hero speaks for the
