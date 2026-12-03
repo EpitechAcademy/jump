@@ -207,6 +207,8 @@ export class MascotController {
   #arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The stage holding him, which alone may let him go (`enterStage`). */
   #stage: object | null = null;
+  /** What his stage has taken already, by identity (`celebrateOnce`). */
+  #celebrated = new Set<string>();
   #queue: MascotCue[] = [];
   /** Ends what he is showing: the one timer an expression has. */
   #expressionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -410,6 +412,21 @@ export class MascotController {
     if (lines.length === 0) return null;
     const line = pickLine(lines, `${this.#init.talentId}:${this.#init.today}`);
     return this.#spoken(line, cue.tokens);
+  }
+
+  /**
+   * True the first time `key`, a celebration's identity, is handed to his
+   * stage. He remembers rather than the stage, which is remade with every
+   * page: the mark on the server is what keeps a celebration from playing
+   * twice, and where none is written (an admin looking through the talent's
+   * session) or one failed to land, a stage that forgot replayed the same
+   * scene on every page opened. Forgotten with him, at the next full load:
+   * what is still owed then plays again.
+   */
+  celebrateOnce(key: string): boolean {
+    if (this.#celebrated.has(key)) return false;
+    this.#celebrated.add(key);
+    return true;
   }
 
   /**

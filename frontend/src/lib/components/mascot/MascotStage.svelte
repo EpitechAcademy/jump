@@ -47,7 +47,9 @@
 
   It asks nothing: a tap or Escape moves to the next beat. It is marked played
   before it plays (`ackCelebrations`), so leaving mid-animation never replays
-  it, and under an admin's impersonation that mark is skipped server-side.
+  it, and under an admin's impersonation that mark is skipped server-side: the
+  duck then remembers what his stage took (`celebrateOnce`), so the admin sees
+  it once and not on every page.
 
   Less motion asked: no confetti, no hop, no count-up, no look up and no
   flight back; what appears fades.
@@ -145,12 +147,13 @@
   /** Lets the duck go back to the header, while this stage holds him. */
   let release: (() => void) | null = null;
 
-  // What this page already took into the queue, so a revalidation that brings
-  // the same rewards back (their mark not yet committed) never plays them
-  // twice. By each item's identity (`key`), never by its moment: a second
-  // challenge won on another device is not the first one again. And badge by
-  // badge, since their scene holds several: a revalidation that brings one
-  // more announces that one alone.
+  // What was already taken into a queue, so a revalidation that brings the
+  // same rewards back (their mark not yet committed) never plays them twice,
+  // nor does the next page when no mark was written (`celebrateOnce`). By
+  // each item's identity (`key`), never by its moment: a second challenge won
+  // on another device is not the first one again. And badge by badge, since
+  // their scene holds several: a revalidation that brings one more announces
+  // that one alone. A page with no duck of the talent's keeps its own.
   const seen = new Set<string>();
 
   /** The items of `owed` this page has not taken yet. */
@@ -174,8 +177,9 @@
     });
   }
 
-  /** True the first time `key` is met on this page. */
+  /** True the first time `key` is met. */
   function once(key: string): boolean {
+    if (mascot) return mascot.celebrateOnce(key);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -193,7 +197,7 @@
    * (`stageCelebrations` lays it out). Marked played first, with the marks of
    * those items and no other (`ackOf`), so leaving mid-animation never replays
    * them and nothing left out is marked. A mark that fails to land is logged:
-   * the celebration is then owed again, and plays on the next page.
+   * the celebration is then owed again, and plays at the talent's next visit.
    */
   export function play(owed: readonly Celebration[]): void {
     const items = fresh(owed);
