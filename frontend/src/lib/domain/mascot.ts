@@ -415,9 +415,10 @@ export type MascotCue = {
 /**
  * The run of consecutive days that counts today, `streakDays` as it will be
  * once today's visit is written. The talent row a page reads may have been
- * loaded before that write (`recordSignInDay` runs beside the request, not
- * before it), so a last visit yesterday means today extends the run, and an
- * older one means today starts a new one.
+ * loaded before that write (`hooks.server.ts` reads the row, then counts the
+ * day with `recordSignInDay`, and never reloads it), so a last visit
+ * yesterday means today extends the run, and an older one means today starts
+ * a new one.
  */
 export function streakToday(
   visits: VisitDays,
