@@ -4,7 +4,8 @@
  * browser against the real server shows is the chain between them: a page
  * load finds the badges owed, his stage plays one scene for all of them, the
  * one on the run of days with the rest, the acknowledgement marks them, and
- * nothing is announced again.
+ * nothing is announced again. And a badge asked about from far down the page
+ * is answered in sight.
  */
 import { test, expect } from '@playwright/test';
 import { E2E, storageStatePath } from './fixtures/identities';
@@ -65,6 +66,22 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
         name: new RegExp(`^${E2E.badges[0].label}, obtenu en `),
       }),
     ).toBeVisible();
+
+    // Asked about a badge far down the page, he answers where the talent
+    // is: his header is above the screen, so his water comes to them.
+    await page.setViewportSize({ width: 390, height: 600 });
+    const asked = page.getByRole('button', {
+      name: new RegExp(`^${E2E.badges[0].label}, obtenu en `),
+    });
+    await asked.evaluate((badge) => badge.scrollIntoView({ block: 'start' }));
+    await asked.click();
+    await expect(
+      page.locator('header a[aria-label="Accueil"]'),
+    ).not.toBeInViewport();
+    await expect(page.locator('[data-mascot-lane-duck]')).toBeInViewport({
+      ratio: 1,
+    });
+
     await page.goto('/');
     await page.waitForLoadState('networkidle');
     await expect(onStage).toHaveCount(0);

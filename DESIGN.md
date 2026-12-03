@@ -881,7 +881,11 @@ as an icon:
 
 In the header none of it blocks anything: he never covers a control, and his
 bubble sits under him for five seconds and asks nothing. He stops swimming while he speaks,
-so the bubble stays where it was said. Asleep, he is under the water and nothing
+so the bubble stays where it was said. When the header has scrolled above the
+screen, his water is pinned to the screen for as long as he speaks, where the
+header draws it on a page not scrolled: it comes in over `base` from 12px
+above (a fade when less motion is asked), leaves over `fast`, and lets every
+click through but the one on him. Asleep, he is under the water and nothing
 marks the spot but the sleep button's « zz »: a talent who sends him to sleep
 asked for calm, and bubbles rising from an empty stretch of header read as
 coming from nowhere.
