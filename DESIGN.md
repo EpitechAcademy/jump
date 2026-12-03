@@ -909,7 +909,11 @@ out from under it (0.56 s, from its own size, fading), as he hops and his joy
 comes back; then « Nouveau badge » and its name. Above the sticker an overline
 counts the talent's collection, « Mon Epidex 7 / 22 », and goes up by one as
 each sticker lands: the moment ends on where the badge went. Alone, his line
-follows, 5.1 s in all. No bar and no confetti, which stay the signs of XP and
+follows, 5.1 s in all, 6.5 s where the scene offers the way to the collection:
+under his bubble, « Voir tous mes badges » in `overlay`, the action a dark
+surface takes, held as long as a bubble of his in the header (5 s). It is the
+one control the stage ever draws, and never on Mon parcours, where the
+collection already is. No bar and no confetti, which stay the signs of XP and
 of a level, so the two kinds of badge are never taken for each other. Several
 badges are one scene: the first four each have that moment in turn, held 1 s
 on their name, then all of them gather on one sheet, where those past the

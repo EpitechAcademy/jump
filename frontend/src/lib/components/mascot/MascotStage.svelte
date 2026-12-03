@@ -45,6 +45,14 @@
   mid-celebration stops where it is: its beats are abandoned, and it lets him
   go at once, unless the next page's stage has taken him already.
 
+  The badges' scene ends on the way to them: with his line comes one action,
+  « Voir tous mes badges », to Mon parcours, where the collection is. A talent
+  shown a badge could not say where to see theirs, and neither could the PO's
+  novice (03/12/2026): the scene names the collection, and nothing on the
+  home does. Offered, never taken: sending the talent there once the scene
+  ends would take them from what they came for. Not on Mon parcours itself,
+  where they already are. It stays as long as a bubble of his in the header.
+
   It asks nothing: a tap or Escape moves to the next beat. It is marked played
   before it plays (`ackCelebrations`), so leaving mid-animation never replays
   it, and under an admin's impersonation that mark is skipped server-side: the
@@ -56,6 +64,10 @@
 -->
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import { prefersReducedMotion } from 'svelte/motion';
   import { fade } from '#lib/motion/index.ts';
   import { triggerConfetti } from '#lib/actions/confetti.ts';
@@ -83,7 +95,11 @@
     badgeSpreadMs,
     type BadgeBeat,
   } from './StageBadges.svelte';
-  import { badgeQuestionOf, useMascot } from './mascotController.svelte.ts';
+  import {
+    BUBBLE_MS,
+    badgeQuestionOf,
+    useMascot,
+  } from './mascotController.svelte.ts';
   import { ackCelebrations } from './celebrations.remote';
 
   let {
@@ -135,6 +151,9 @@
   /** He is looking up at a badge's silhouette, about to be stuck. */
   let watching = $state(false);
   let line = $state<string | null>(null);
+  /** The way to the collection is on screen, at the end of the badges' scene. */
+  let offering = $state(false);
+  const collectionHref = resolve('parcours');
   /** He is flying back to the header: the stage fades away around him. */
   let landing = $state(false);
   let duck = $state<HTMLDivElement>();
@@ -271,6 +290,7 @@
     } finally {
       current = null;
       line = null;
+      offering = false;
       landing = false;
       release?.();
       release = null;
@@ -352,7 +372,10 @@
     }
     await wait(LINE_DELAY_MS);
     line = badgesLine(item);
-    await wait(BADGE_LINE_MS);
+    // Where they are, with what he says of them, unless the talent is there.
+    offering = page.url.pathname !== collectionHref;
+    await wait(offering ? BUBBLE_MS : BADGE_LINE_MS);
+    offering = false;
   }
 
   /**
@@ -542,11 +565,21 @@
       </div>
 
       <!-- His line's room, held from the first beat: the line arrives under
-           him without moving him. -->
-      <div class="mt-4 flex h-32 w-full justify-center">
+           him without moving him. Under it, at the end of the badges' scene,
+           the way to them: the one thing on the stage that is not the way
+           past a beat, so it alone takes a click of its own. -->
+      <div class="mt-4 flex h-32 w-full flex-col items-center gap-3">
         {#if line}
-          <div transition:fade class="h-max">
+          <div transition:fade>
             <MascotBubble class="max-w-72">{line}</MascotBubble>
+          </div>
+        {/if}
+        {#if offering}
+          <div transition:fade class="pointer-events-auto">
+            <Button variant="overlay" href={collectionHref}>
+              Voir tous mes badges
+              <ArrowRight aria-hidden="true" />
+            </Button>
           </div>
         {/if}
       </div>

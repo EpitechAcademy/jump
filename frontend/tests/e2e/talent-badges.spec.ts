@@ -44,6 +44,12 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
       timeout: 20_000,
     });
 
+    // With his line, the way to the collection: the one thing the scene
+    // offers.
+    await expect(
+      page.getByRole('link', { name: 'Voir tous mes badges' }),
+    ).toHaveAttribute('href', '/parcours');
+
     // The scene asks nothing: Escape moves on, and he is back in the header.
     await page.keyboard.press('Escape');
     await expect(onStage).toHaveCount(0);
