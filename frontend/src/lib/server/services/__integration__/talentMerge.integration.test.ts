@@ -120,6 +120,7 @@ describe('mergeTalents (integration)', () => {
     });
     // Two badges both records earned: one the absorbed record earned first,
     // one the survivor did. Either way the person earned it on the earlier day.
+    // The first was told to the absorbed record alone, the second to neither.
     for (const key of badgeKeys) {
       await prisma.badge_Definition.create({
         data: {
@@ -136,7 +137,12 @@ describe('mergeTalents (integration)', () => {
     await prisma.badge_Award.createMany({
       data: [
         { talentId: survivorId, badgeKey: badgeKeys[0], awardedAt: later },
-        { talentId: absorbedId, badgeKey: badgeKeys[0], awardedAt: earlier },
+        {
+          talentId: absorbedId,
+          badgeKey: badgeKeys[0],
+          awardedAt: earlier,
+          seenAt: later,
+        },
         { talentId: survivorId, badgeKey: badgeKeys[1], awardedAt: earlier },
         { talentId: absorbedId, badgeKey: badgeKeys[1], awardedAt: later },
       ],
@@ -205,6 +211,19 @@ describe('mergeTalents (integration)', () => {
     ).toEqual([
       { talentId: survivorId, badgeKey: badgeKeys[0], awardedAt: earlier },
       { talentId: survivorId, badgeKey: badgeKeys[1], awardedAt: earlier },
+    ]);
+  });
+
+  it('keeps a badge told to either of them told, and owes the one neither saw', async () => {
+    expect(
+      await prisma.badge_Award.findMany({
+        where: { badgeKey: { in: badgeKeys } },
+        orderBy: { badgeKey: 'asc' },
+        select: { badgeKey: true, seenAt: true },
+      }),
+    ).toEqual([
+      { badgeKey: badgeKeys[0], seenAt: later },
+      { badgeKey: badgeKeys[1], seenAt: null },
     ]);
   });
 

@@ -133,7 +133,7 @@ async function badgeOfNewLine(
   }
   if (badgeKey === null) {
     throw new OperationRefusedError(
-      `Une phrase du moment « ${moment} » explique un badge précis, quand le talent clique dessus : donnez son badgeKey. ${handleProvenanceFr('badgeKey')}`,
+      `Une phrase du moment « ${moment} » parle d'un badge précis : donnez son badgeKey. ${handleProvenanceFr('badgeKey')}`,
     );
   }
   const [badge] = await tx.$queryRaw<{ key: string }[]>`

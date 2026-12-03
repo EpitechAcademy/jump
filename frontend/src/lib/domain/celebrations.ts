@@ -9,6 +9,11 @@
  * as two scenes. A level reached by XP that is not celebrated (an admin's
  * grant, a reward with no moment of its own) is revealed alone, with no bar.
  *
+ * Badges earned and not yet announced are one more scene, after the amounts
+ * and the level (#556): one scene whatever their number, in which each has
+ * its moment, so several badges earned at once never become a queue of
+ * scenes.
+ *
  * Each celebration carries what tells it from another (`key`) and the mark
  * that records it played (`ack`), so a page acknowledges exactly what it
  * plays, and a second reward of the same kind is never taken for the first.
@@ -26,6 +31,7 @@ import {
   type JumpLevel,
   type LevelTone,
 } from './xp';
+import type { BadgeCount, CollectedBadge } from './badges';
 import type { CelebrationAck } from '#lib/validation/celebrations.ts';
 
 /** The moments an amount of XP is celebrated at, each with its own line. */
@@ -121,7 +127,68 @@ export type LevelCelebration = {
   ack: CelebrationAck;
 } & ReachedLevel;
 
-export type Celebration = XpCelebration | LevelCelebration;
+/**
+ * Badges the talent earned and has not been told of, announced in one scene,
+ * in the collection's order, with how full that collection is once they are
+ * in it (`collection`): the scene counts up to it.
+ */
+export type BadgeCelebration = {
+  kind: 'badges';
+  badges: CollectedBadge[];
+  collection: BadgeCount;
+  key: string;
+  ack: CelebrationAck;
+};
+
+export type Celebration = XpCelebration | LevelCelebration | BadgeCelebration;
+
+/** What tells a badge's announcement from another's. */
+export function badgeKeyOf(badge: Pick<CollectedBadge, 'key'>): string {
+  return `badge:${badge.key}`;
+}
+
+/**
+ * The one scene `badges` are announced in, marked by their keys, or null when
+ * there is none to announce.
+ */
+export function badgeCelebration(
+  badges: readonly CollectedBadge[],
+  collection: BadgeCount,
+): BadgeCelebration | null {
+  if (badges.length === 0) return null;
+  const keys = badges.map((badge) => badge.key);
+  return {
+    kind: 'badges',
+    badges: [...badges],
+    collection,
+    key: `badges:${[...keys].sort().join(',')}`,
+    ack: { badges: keys },
+  };
+}
+
+/**
+ * `item` with only the badges `keep` holds, or null when none is left: what a
+ * page plays of badges it has already taken some of. The collection is as
+ * full as `item` says: the badges left out are in it already.
+ */
+export function keepingBadges(
+  item: BadgeCelebration,
+  keep: (badge: CollectedBadge) => boolean,
+): BadgeCelebration | null {
+  return badgeCelebration(item.badges.filter(keep), item.collection);
+}
+
+/**
+ * The collection's count as `counted` of the scene's badges have been stuck:
+ * from what the talent held before them up to what they hold now.
+ */
+export function badgeCountAt(
+  { badges, collection }: BadgeCelebration,
+  counted: number,
+): number {
+  const before = Math.max(0, collection.earned - badges.length);
+  return before + Math.min(Math.max(counted, 0), badges.length);
+}
 
 /**
  * The celebrations of `gains`, played in their order, for a talent now at
@@ -195,6 +262,7 @@ export function ackOf(items: readonly Celebration[]): CelebrationAck {
     if (mark.workshopUpTo) {
       ack.workshopUpTo = [...(ack.workshopUpTo ?? []), ...mark.workshopUpTo];
     }
+    if (mark.badges) ack.badges = [...(ack.badges ?? []), ...mark.badges];
     if (mark.daily) ack.daily = mark.daily;
     if (mark.rank) ack.rank = mark.rank;
     if (mark.levelUpTo !== undefined) {

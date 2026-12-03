@@ -43,7 +43,11 @@ export const load: PageServerLoad = async ({ locals, params, cookies }) => {
   // celebrated the win: it plays here too, not only on the dashboard, so it
   // lands on whichever page the player opens first after a game, with
   // anything else still owed.
-  const celebrations = await loadPendingCelebrations(locals.talent, cookies);
+  const celebrations = await loadPendingCelebrations(
+    locals.talent,
+    cookies,
+    locals.talentTimezone ?? 'Europe/Paris',
+  );
 
   return {
     publication,

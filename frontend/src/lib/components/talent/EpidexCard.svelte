@@ -1,8 +1,11 @@
 <script lang="ts">
   import { Card } from '#lib/components/ui/card/index.ts';
   import BadgeSticker from '#lib/components/talent/BadgeSticker.svelte';
-  import { useMascot } from '#lib/components/mascot/mascotController.svelte.ts';
-  import type { BadgeCollection } from '#lib/domain/badges.ts';
+  import {
+    badgeQuestionOf,
+    useMascot,
+  } from '#lib/components/mascot/mascotController.svelte.ts';
+  import { EPIDEX_TITLE, type BadgeCollection } from '#lib/domain/badges.ts';
   import { cn } from '#lib/utils.ts';
 
   // « Mon Epidex », the talent's badge collection on Mon parcours, as the 2027
@@ -18,19 +21,15 @@
   const mascot = useMascot();
 
   function ask(badge: BadgeCollection['badges'][number]) {
-    mascot()?.explain({
-      key: badge.key,
-      moment: badge.earnedOn ? 'badgeEarned' : 'badgeToEarn',
-      lines: badge.lines,
-      condition: badge.condition,
-      tokens: { badge: badge.label, date: badge.earnedOn ?? undefined },
-    });
+    mascot()?.explain(badgeQuestionOf(badge));
   }
 </script>
 
 <Card class="gap-3 p-6" role="region" aria-labelledby={titleId}>
   <div class="flex flex-wrap items-baseline justify-between gap-2">
-    <h2 id={titleId} class="epi-overline text-muted-foreground">Mon Epidex</h2>
+    <h2 id={titleId} class="epi-overline text-muted-foreground">
+      {EPIDEX_TITLE}
+    </h2>
     <p class="font-mono text-overline font-bold text-foreground">
       {collection.earned} / {collection.badges.length}
       <span class="sr-only">badges obtenus</span>

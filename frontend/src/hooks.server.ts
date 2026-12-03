@@ -260,7 +260,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 
     event.locals.stagePhaseOverride = readDevPhaseOverride(event);
 
-    // 2.5 Stamp the talent's activity projections (fire-and-forget). Three
+    // 2.5 Stamp the talent's activity projections (fire-and-forget, but for
+    // the run of days, which the page may have to announce a badge of). Three
     // durable facts derived from this real request:
     //   - `firstLoginAt`: set once, on the first real request, and cleared only
     //     by a reset to import.
@@ -283,7 +284,13 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (event.locals.talent && !impersonatedById) {
       const now = new Date();
       const talent = event.locals.talent;
-      recordSignInDay(
+      // Awaited, unlike the two stamps below: the day's first visit may earn
+      // a run-of-days badge (#448), and the page this request renders is the
+      // one that announces it to the talent (#556). Left to finish on its own,
+      // the award raced that page's load, and the badge was announced a visit
+      // late. It writes once per talent and per day; every other request
+      // returns at once.
+      await recordSignInDay(
         talent,
         event.locals.talentTimezone ?? 'Europe/Paris',
         now,

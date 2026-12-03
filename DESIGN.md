@@ -881,7 +881,11 @@ as an icon:
 
 In the header none of it blocks anything: he never covers a control, and his
 bubble sits under him for five seconds and asks nothing. He stops swimming while he speaks,
-so the bubble stays where it was said. Asleep, he is under the water and nothing
+so the bubble stays where it was said. When the header has scrolled above the
+screen, his water is pinned to the screen for as long as he speaks, where the
+header draws it on a page not scrolled: it comes in over `base` from 12px
+above (a fade when less motion is asked), leaves over `fast`, and lets every
+click through but the one on him. Asleep, he is under the water and nothing
 marks the spot but the sleep button's « zz »: a talent who sends him to sleep
 asked for calm, and bubbles rising from an empty stretch of header read as
 coming from nowhere.
@@ -895,7 +899,28 @@ at both ends (0.4 s in, 0.8 s to fill); his line follows, 4 s in all. An amount
 that crosses into a level fills its bar to the end, and the new badge comes out
 of it with confetti and a second hop, then his one line, 5.6 s in all. The bar
 never appears without an amount filling it. A level with no amount to show is
-its badge alone. The stage is an `.on-dark` surface over `epiDark` at 90%, not the
+its badge alone. A badge the talent earned (#556) is a third scene, with
+nothing of the amount's in it, because a badge is an object and not a
+quantity. Each badge has its moment: its silhouette stands alone (0.4 s) and
+he looks up at it, his eyes open for once; its sticker is pressed onto it
+(0.32 s, `ease-emphatic`, from a little larger and never from below 0.9),
+catches the light (a brightness that settles, 0.48 s) and sends a white ring
+out from under it (0.56 s, from its own size, fading), as he hops and his joy
+comes back; then « Nouveau badge » and its name. Above the sticker an overline
+counts the talent's collection, « Mon Epidex 7 / 22 », and goes up by one as
+each sticker lands: the moment ends on where the badge went. Alone, his line
+follows, 5.1 s in all, 6.5 s where the scene offers the way to the collection:
+under his bubble, « Voir tous mes badges » in `overlay`, the action a dark
+surface takes, held as long as a bubble of his in the header (5 s). It is the
+one control the stage ever draws, and never on Mon parcours, where the
+collection already is. No bar and no confetti, which stay the signs of XP and
+of a level, so the two kinds of badge are never taken for each other. Several
+badges are one scene: the first four each have that moment in turn, held 1 s
+on their name, then all of them gather on one sheet, where those past the
+fourth land together, each sticker 0.12 s after the last (1.2 s at most) and
+smaller as they grow in number, so the sheet keeps to the room above him; the
+sheet counts them, and his one line is for the lot. A sticker stands on the
+dark by its own white outline, as he does. The stage is an `.on-dark` surface over `epiDark` at 90%, not the
 dialogs' `bg-black/50`: the talent pages are white cards, and a white card on a
 grey veil over them could not be told apart. Nothing on it sits on a card; the
 badge and the level's name stand on the dark, and his white outline and his
@@ -905,7 +930,7 @@ in moves. One beat at a time, and a tap or Escape moves on: it is the only
 moment he covers the page, and it asks nothing. When it ends the stage fades
 away around him (320 ms) while he flies and shrinks back onto his spot in the
 header (650 ms), where his header self has waited still, so there is never two
-of him. It is rare on purpose: XP and a level, never a visit.
+of him. It is rare on purpose: XP, a level and a badge.
 
 **His bubble is a speech bubble** (`MascotBubble`): the card's surface with a
 2px `primary` outline and a tail pointing at him, his words in the mono face,
@@ -918,8 +943,8 @@ start, and the page under them never moves.
 **Less motion, still a duck.** Asked for less motion, he sits still where he
 was, does not bob, hop, squash or follow the pointer, and his dives are 200 ms
 fades. His joy stays in his eyes. His bubble fades in like any other entrance;
-on his stage there is no confetti, no count-up and no flight back, and what
-appears fades.
+on his stage there is no confetti, no count-up, no sticker landing, light or
+ring, no look up and no flight back, and what appears fades.
 
 **Where he is drawn**: the talent header, his stage, the welcome screen (where
 he comes out of the water to introduce himself) and a successful check-in, the

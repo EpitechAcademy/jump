@@ -128,7 +128,11 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
         workshops.today.length > 0 || workshops.activities.length > 0,
       // What the talent earned and has not seen celebrated, played by the
       // duck's stage. Consumes the arrival's one-shot cookie.
-      celebrations: await loadPendingCelebrations(locals.talent, cookies),
+      celebrations: await loadPendingCelebrations(
+        locals.talent,
+        cookies,
+        locals.talentTimezone ?? 'Europe/Paris',
+      ),
       note: home.note,
       pendingFeedback,
     };

@@ -10,9 +10,12 @@
  *
  * A reaction needs its moment to fall on the day the seed is opened, which a
  * drawn dataset almost never does: a run of days reaching a milestone on the
- * anchor, and a level reached that the duck has not celebrated yet (the seed
- * marks every other level as already seen, as production's migration did).
- * Opened on another day than `--today`, the run is no longer on its milestone.
+ * anchor, another reaching the badge of the run, and a level reached that the
+ * duck has not celebrated yet (the seed marks every other level as already
+ * seen, as production's migration did). Opened on another day than `--today`,
+ * the runs are no longer on their day. Badges are the other way round: every
+ * award is owed its announcement, as on the day it shipped (#556), and one
+ * talent, who came on the anchor, has been told of theirs.
  *
  * It runs after the levels, so the draws it takes move nothing before it.
  */
@@ -75,7 +78,7 @@ const DRESSED: readonly Dressed[] = [
 export const mascot: Scenario = {
   name: 'canard',
   summary:
-    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), et deux à qui il a quelque chose à fêter.',
+    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, un à qui il a déjà annoncé ses badges et un qui obtient un badge de série en venant.',
   run(world) {
     const { clock } = world.ctx;
     const campus = [...world.campuses.values()][0]!;
@@ -122,18 +125,37 @@ export const mascot: Scenario = {
       });
     }
 
-    // The day before the anchor closed a run of six days, so the anchor's
-    // first visit makes it seven, a milestone.
+    // The day before the anchor closed a run of two days, so the anchor's
+    // first visit makes it three, a milestone, and short of any badge on the
+    // run of days: the greeting is the milestone's, with no badge announced
+    // on his stage in its place.
     const regular = dossierTalent('Canard Fidèle');
     Object.assign(world.talentRow(regular.id), {
-      streakDays: 6,
+      streakDays: 2,
       streakLastDay: dateKeyToDbDate(clock.dateKey(clock.days(-1))),
       streakPreviousDay: dateKeyToDbDate(clock.dateKey(clock.days(-2))),
     });
     accounts.push({
       role: 'talent (série de jours)',
       email: regular.email,
-      note: '7 jours d’affilée à sa première visite du jour : le canard le remarque',
+      note: '3 jours d’affilée à sa première visite du jour : le canard le remarque',
+    });
+
+    // A run of four days closed the day before: the anchor's first visit
+    // makes it five and earns the badge of the run, which the duck announces
+    // on his stage like any other, with the badges this talent already held
+    // (#556). The award is the application's own, made by that visit, so
+    // nothing of it is seeded.
+    const assiduous = dossierTalent('Canard Assidu');
+    Object.assign(world.talentRow(assiduous.id), {
+      streakDays: 4,
+      streakLastDay: dateKeyToDbDate(clock.dateKey(clock.days(-1))),
+      streakPreviousDay: dateKeyToDbDate(clock.dateKey(clock.days(-2))),
+    });
+    accounts.push({
+      role: 'talent (badge de série à obtenir)',
+      email: assiduous.email,
+      note: '5 jours d’affilée à sa première visite du jour : il obtient « En Feu », que le canard lui annonce sur sa scène',
     });
 
     // Past Maker's threshold with the level last celebrated at nothing: the
@@ -154,6 +176,31 @@ export const mascot: Scenario = {
       note: '2 600 XP, niveau Maker pas encore fêté : la scène du canard à l’accueil',
     });
 
+    // Came on the anchor, a first day back after the last visit the dossier
+    // gave them: the only talent the duck has already told of their badges
+    // (`seedBadges` marks them, through the application's writer). Every
+    // other holder is still owed the scene, as on the day it ships (#556).
+    const collector = dossierTalent('Canard Collectionneur');
+    world.grantXp({
+      talent: collector,
+      source: 'onboarding',
+      sourceId: collector.id,
+      amount: WELCOME_XP_BONUS,
+      at: clock.days(-30),
+    });
+    const collectorRow = world.talentRow(collector.id);
+    Object.assign(collectorRow, {
+      lastActiveAt: clock.today,
+      streakDays: 1,
+      streakPreviousDay: collectorRow.streakLastDay,
+      streakLastDay: dateKeyToDbDate(clock.dateKey(clock.today)),
+    });
+    accounts.push({
+      role: 'talent (badges déjà annoncés)',
+      email: collector.email,
+      note: 'venu le jour d’ancrage : ses badges lui ont été annoncés, rien ne rejoue',
+    });
+
     world.ctx.manifest.push({
       scenario: mascot.name,
       summary: mascot.summary,
@@ -164,6 +211,8 @@ export const mascot: Scenario = {
         'un canard endormi sur toutes les pages',
         'un palier de série remarqué à l’arrivée',
         'un niveau fêté sur la scène du canard',
+        'des badges déjà annoncés, quand ceux de tous les autres talents sont dus',
+        'un badge de série obtenu à la visite, annoncé sur la scène du canard',
       ],
       accounts,
     });

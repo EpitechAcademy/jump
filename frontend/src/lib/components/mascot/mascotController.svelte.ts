@@ -34,6 +34,7 @@ import { getContext, setContext } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 import { toast } from 'svelte-sonner';
 import { LatestSaver } from '#lib/latestSaver.svelte.ts';
+import type { CollectedBadge } from '#lib/domain/badges.ts';
 import { pickLine } from '#lib/domain/pickLine.ts';
 import { typeset } from '#lib/domain/typography.ts';
 import {
@@ -102,6 +103,21 @@ export type BadgeQuestion = {
   condition: string;
   tokens: MascotTokenValues;
 };
+
+/**
+ * The question a badge of the collection asks him, in the state it is in for
+ * this talent: the one place a `CollectedBadge` becomes what he answers, for
+ * every surface that shows one.
+ */
+export function badgeQuestionOf(badge: CollectedBadge): BadgeQuestion {
+  return {
+    key: badge.key,
+    moment: badge.earnedOn ? 'badgeEarned' : 'badgeToEarn',
+    lines: badge.lines,
+    condition: badge.condition,
+    tokens: { badge: badge.label, date: badge.earnedOn ?? undefined },
+  };
+}
 
 export type MascotControllerInit = {
   talentId: string;
@@ -191,6 +207,8 @@ export class MascotController {
   #arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The stage holding him, which alone may let him go (`enterStage`). */
   #stage: object | null = null;
+  /** What his stage has taken already, by identity (`celebrateOnce`). */
+  #celebrated = new Set<string>();
   #queue: MascotCue[] = [];
   /** Ends what he is showing: the one timer an expression has. */
   #expressionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -263,7 +281,7 @@ export class MascotController {
   explain(question: BadgeQuestion): void {
     if (this.onStage) return;
     const answer = {
-      text: this.#spoken(this.#badgeLine(question), question.tokens),
+      text: this.badgeLineFor(question),
       mood: MASCOT_MOMENTS[question.moment].mood,
     };
     if (this.state === 'awake') {
@@ -274,15 +292,24 @@ export class MascotController {
     this.#dispatch('wake');
   }
 
-  #badgeLine(question: BadgeQuestion): string {
+  /**
+   * What he says of a badge, its tokens filled: one of the badge's lines for
+   * the state it is in, or its condition when the PO wrote none, so he always
+   * has something to say of a badge. The lines take turns each time one is
+   * asked for, whoever asks, so a badge is never explained twice running with
+   * the same words.
+   */
+  badgeLineFor(question: BadgeQuestion): string {
     const { lines, key } = question;
-    if (lines.length === 0) return question.condition;
+    if (lines.length === 0) {
+      return this.#spoken(question.condition, question.tokens);
+    }
     const turn = this.#badgeTurns.get(key) ?? 0;
     this.#badgeTurns.set(key, turn + 1);
     const start = lines.indexOf(
       pickLine(lines, `${this.#init.talentId}:${this.#init.today}:${key}`),
     );
-    return lines[(start + turn) % lines.length];
+    return this.#spoken(lines[(start + turn) % lines.length], question.tokens);
   }
 
   /**
@@ -385,6 +412,21 @@ export class MascotController {
     if (lines.length === 0) return null;
     const line = pickLine(lines, `${this.#init.talentId}:${this.#init.today}`);
     return this.#spoken(line, cue.tokens);
+  }
+
+  /**
+   * True the first time `key`, a celebration's identity, is handed to his
+   * stage. He remembers rather than the stage, which is remade with every
+   * page: the mark on the server is what keeps a celebration from playing
+   * twice, and where none is written (an admin looking through the talent's
+   * session) or one failed to land, a stage that forgot replayed the same
+   * scene on every page opened. Forgotten with him, at the next full load:
+   * what is still owed then plays again.
+   */
+  celebrateOnce(key: string): boolean {
+    if (this.#celebrated.has(key)) return false;
+    this.#celebrated.add(key);
+    return true;
   }
 
   /**

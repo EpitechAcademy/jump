@@ -6,7 +6,7 @@
 
 ## Vue d'ensemble
 
-- **88** modèles · **37** enums · **121** relations
+- **93** modèles · **37** enums · **130** relations
 
 | Domaine | Modèles |
 | --- | ---: |
@@ -23,7 +23,7 @@
 | Mascotte EpiDuck | 1 |
 | Analytique d'usage | 2 |
 | Configuration & Système | 12 |
-| Autres | 5 |
+| Autres | 10 |
 
 ## 1 · Authentification & Profils
 
@@ -180,6 +180,7 @@ erDiagram
     Mascot_Scarf mascotScarf
     Mascot_Hair mascotHair
     DateTime mascotAsleepAt
+    Int levelCelebratedXp
     DateTime anonymizedAt
     DateTime createdAt
     DateTime updatedAt
@@ -756,6 +757,7 @@ erDiagram
     Int xpAwarded
     DateTime xpSeenAt
     Int rankXpAwarded
+    Int rankAtFinish
     DateTime rankXpSeenAt
   }
   Talent {
@@ -1041,6 +1043,7 @@ erDiagram
   Mascot_Line {
     String id PK
     String momentKey
+    String badgeKey FK
     String text
     DateTime startsOn
     DateTime endsOn
@@ -1048,7 +1051,9 @@ erDiagram
     DateTime createdAt
     DateTime updatedAt
   }
-
+  Badge_Definition {
+  }
+  Badge_Definition |o--o{ Mascot_Line : "lines"
 ```
 
 ## 12 · Analytique d'usage
@@ -1249,15 +1254,61 @@ erDiagram
     Int failed
     Boolean includedAdoption
   }
+  Badge_Definition {
+    String key PK
+    String label UK
+    String condition
+    String groupKey
+    String art
+    String counterKey
+    Int threshold
+    DateTime periodFrom
+    DateTime periodTo
+    DateTime archivedAt
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  Badge_RuleEvent {
+    String badgeKey PK,FK
+    String eventId PK,FK
+  }
+  Badge_RuleCategory {
+    String badgeKey PK,FK
+    String categoryKey PK,FK
+  }
+  Badge_RuleDomain {
+    String badgeKey PK,FK
+    String domainKey PK,FK
+  }
+  Badge_Award {
+    String talentId PK,FK
+    String badgeKey PK,FK
+    DateTime awardedAt
+    DateTime seenAt
+  }
+  Talent {
+  }
   TalentHome_Note {
   }
   Event {
   }
+  EventConfig_Category {
+  }
   EventConfig_Template {
   }
+  Workshop_Domain {
+  }
+  Talent ||--o{ Badge_Award : "badges"
   TalentHome_Note ||--o{ TalentHome_NoteImage : "images"
   Event ||--o{ EventConfig_ShownStatus : "shownStatuses"
+  Event ||--o{ Badge_RuleEvent : "badgeRules"
   Sync_MemberStatus ||--o{ EventConfig_ShownStatus : "events"
+  EventConfig_Category ||--o{ Badge_RuleCategory : "badgeRules"
   EventConfig_Template ||--o{ EventConfig_TemplateShownStatus : "shownStatuses"
   Sync_MemberStatus ||--o{ EventConfig_TemplateShownStatus : "templates"
+  Workshop_Domain ||--o{ Badge_RuleDomain : "badgeRules"
+  Badge_Definition ||--o{ Badge_RuleEvent : "events"
+  Badge_Definition ||--o{ Badge_RuleCategory : "categories"
+  Badge_Definition ||--o{ Badge_RuleDomain : "domains"
+  Badge_Definition ||--o{ Badge_Award : "awards"
 ```

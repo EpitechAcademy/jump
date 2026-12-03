@@ -599,5 +599,22 @@ export async function reachabilityFailures(
       `${publicWithoutEmail} soumissions publiques sans e-mail, que l'application refuse`,
     );
 
+  // A badge is told by a page the talent opened (`ackCelebrations`), so one
+  // marked told before it was awarded, or told to a talent who has not been
+  // back since, is a mark no acknowledgement could have written.
+  const [toldUnseen] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS count
+    FROM "Badge_Award" a JOIN "Talent" t ON t."id" = a."talentId"
+    WHERE a."talentId" LIKE 'sd\_%'
+      AND a."seenAt" IS NOT NULL
+      AND (a."seenAt" < a."awardedAt"
+        OR t."lastActiveAt" IS NULL
+        OR t."lastActiveAt" < a."seenAt")
+  `;
+  if (toldUnseen.count > 0)
+    failures.push(
+      `${toldUnseen.count} badges marqués annoncés avant d'être obtenus, ou à un talent qui n'est pas revenu depuis`,
+    );
+
   return failures;
 }

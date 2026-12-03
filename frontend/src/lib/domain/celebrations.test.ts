@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { ackOf, stageCelebrations, xpGains } from './celebrations';
+import {
+  ackOf,
+  badgeCelebration,
+  badgeCountAt,
+  badgeKeyOf,
+  keepingBadges,
+  levelKey,
+  stageCelebrations,
+  xpGains,
+} from './celebrations';
+import type { CollectedBadge } from './badges';
 
 /**
  * What the duck's stage plays (#540): an amount fills the level bar it moved,
@@ -112,6 +122,85 @@ describe('ackOf', () => {
     });
     expect(ackOf(items.slice(0, 1))).toEqual({
       workshopUpTo: [{ activityId: 'a1', amount: 100 }],
+    });
+  });
+});
+
+/**
+ * The badges a talent earned are announced in one scene (#556), whatever
+ * their number, marked by the keys of the badges it shows, and counted up to
+ * how full the talent's collection is with them in it.
+ */
+describe('badgeCelebration', () => {
+  const badge = (key: string): CollectedBadge => ({
+    key,
+    label: key,
+    condition: `Condition de ${key}`,
+    art: '',
+    earnedOn: 'novembre 2026',
+    lines: [],
+  });
+  /** A collection of 22 badges, 7 of them held once the scene's count. */
+  const collection = { earned: 7, total: 22 };
+
+  it('is no scene at all when no badge is owed', () => {
+    expect(badgeCelebration([], collection)).toBeNull();
+  });
+
+  it('is one scene for several badges, in the order given, marked by their keys', () => {
+    const badges = [badge('high-five'), badge('addict')];
+    expect(badgeCelebration(badges, collection)).toEqual({
+      kind: 'badges',
+      badges,
+      collection,
+      key: 'badges:addict,high-five',
+      ack: { badges: ['high-five', 'addict'] },
+    });
+  });
+
+  // A page keeps one set of what it already took, for every kind of item.
+  it('tells a badge from the level of the same name', () => {
+    expect(badgeKeyOf(badge('Maker'))).not.toBe(levelKey('Maker'));
+  });
+
+  it('counts the collection up by one for each badge stuck, to what the talent holds', () => {
+    const scene = badgeCelebration(
+      [badge('high-five'), badge('addict')],
+      collection,
+    )!;
+    expect([0, 1, 2].map((stuck) => badgeCountAt(scene, stuck))).toEqual([
+      5, 6, 7,
+    ]);
+    // Never past what they hold, whatever the stage counted.
+    expect(badgeCountAt(scene, 3)).toBe(7);
+  });
+
+  // A revalidation brings back what a page already took, with what is new.
+  it('keeps of a scene the badges a page has not taken, and nothing of one it has', () => {
+    const scene = badgeCelebration(
+      [badge('high-five'), badge('addict')],
+      collection,
+    )!;
+    const taken = new Set(['high-five']);
+    // The one left counts from 6 to 7: the one taken is in the collection.
+    const left = keepingBadges(scene, (b) => !taken.has(b.key))!;
+    expect(left).toEqual(badgeCelebration([badge('addict')], collection));
+    expect(badgeCountAt(left, 0)).toBe(6);
+    expect(keepingBadges(scene, () => false)).toBeNull();
+  });
+
+  it('acknowledges the badges of every scene with the other marks of a page', () => {
+    const scenes = [
+      badgeCelebration([badge('high-five')], collection)!,
+      badgeCelebration([badge('addict'), badge('champion')], collection)!,
+    ];
+    const amounts = stageCelebrations([xpGains.daily('pub-1', 100)], {
+      xp: 300,
+      levelCelebratedXp: 200,
+    });
+    expect(ackOf([...amounts, ...scenes])).toEqual({
+      daily: 'pub-1',
+      badges: ['high-five', 'addict', 'champion'],
     });
   });
 });

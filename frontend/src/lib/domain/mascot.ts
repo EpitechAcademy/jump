@@ -53,8 +53,9 @@ export const MASCOT_TOKENS = {
   niveau: 'Nom du niveau que le talent vient d’atteindre (Maker, Hacker…).',
   serie: "Nombre de jours d'affilée où le talent est venu dans Jump.",
   evenement: "Nom de l'événement.",
-  badge: 'Nom du badge sur lequel le talent a cliqué.',
-  date: 'Mois et année où le talent a obtenu le badge (« janvier 2026 »).',
+  badge: 'Nom du badge dont le canard parle.',
+  date: "Mois et année où le talent a obtenu le badge (« janvier 2026 ») : le mois en cours le jour où il l'obtient.",
+  nombre: 'Nombre de badges que le canard annonce ensemble.',
 } as const;
 
 export type MascotToken = keyof typeof MASCOT_TOKENS;
@@ -198,8 +199,15 @@ export const MASCOT_MOMENTS = {
   badgeEarned: {
     label: 'Badge obtenu',
     description:
-      "Le talent clique sur un badge qu'il a obtenu, dans sa collection : le canard lui dit ce qu'il a fait pour l'avoir. Chaque phrase est celle d'un badge ; sans phrase, le canard dit la condition du badge.",
+      "Le canard annonce au talent un badge qu'il vient d'obtenir, puis le lui redit chaque fois qu'il clique dessus dans sa collection : ce qu'il a fait pour l'avoir. La phrase doit donc sonner juste le jour même comme un an après (pas de « je me souviens », pas de « tu viens de »). Chaque phrase est celle d'un badge ; sans phrase, le canard dit la condition du badge.",
     tokens: ['prenom', 'canard', 'badge', 'date'],
+    mood: 'joy',
+  },
+  severalBadgesEarned: {
+    label: 'Plusieurs badges obtenus',
+    description:
+      "Le canard annonce au talent plusieurs badges à la fois : ceux qu'un même geste lui a valus, ceux d'un badge créé qu'il remplissait déjà, ou tous ceux qu'il détenait le jour où le canard a commencé à les annoncer. Une seule phrase pour le lot, sans dire quand ils ont été obtenus : ce peut être aujourd'hui ou il y a des mois.",
+    tokens: ['prenom', 'canard', 'nombre'],
     mood: 'joy',
   },
   badgeToEarn: {
@@ -222,11 +230,12 @@ export function isMascotMoment(key: string): key is MascotMomentKey {
 }
 
 /**
- * The moments whose lines each belong to one badge (#551): what he says when
- * a talent clicks that badge in their collection. Every line of these names
- * its badge, and no line of another moment names one. With no line, he says
- * the badge's condition, which is the PO's sentence too: not a fallback in
- * code, the badge explained by what it asks.
+ * The moments whose lines each belong to one badge (#551): what he says of
+ * that badge, when he announces it to the talent who earned it (#556) and
+ * when a talent clicks it in their collection. Every line of these names its
+ * badge, and no line of another moment names one. With no line, he says the
+ * badge's condition, which is the PO's sentence too: not a fallback in code,
+ * the badge explained by what it asks.
  */
 export const MASCOT_BADGE_MOMENTS = ['badgeEarned', 'badgeToEarn'] as const;
 
@@ -406,9 +415,10 @@ export type MascotCue = {
 /**
  * The run of consecutive days that counts today, `streakDays` as it will be
  * once today's visit is written. The talent row a page reads may have been
- * loaded before that write (`recordSignInDay` runs beside the request, not
- * before it), so a last visit yesterday means today extends the run, and an
- * older one means today starts a new one.
+ * loaded before that write (`hooks.server.ts` reads the row, then counts the
+ * day with `recordSignInDay`, and never reloads it), so a last visit
+ * yesterday means today extends the run, and an older one means today starts
+ * a new one.
  */
 export function streakToday(
   visits: VisitDays,

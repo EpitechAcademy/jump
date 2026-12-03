@@ -53,9 +53,12 @@ export async function seedMascotLines(
 }
 
 /**
- * What the duck says of a seeded badge when a talent clicks it: earned, then
- * still to earn. The mockup's lines, a year it printed made the anchor's, and
- * one citing `{date}` so the token has a line to fill. Each line still to earn
+ * What the duck says of a seeded badge: earned, when he announces it and when
+ * its holder clicks it, then still to earn. The mockup's lines, a year it
+ * printed made the anchor's, and one citing `{date}` so the token has a line
+ * to fill. One earned line is not the mockup's: « Je me souviens, t'étais tout
+ * timide » was written for a click long after, and reads wrong the day the
+ * badge is earned, which is when he first says it (#556). Each line still to earn
  * says exactly what earns its badge, the act and the number, where the
  * mockup's hinted (« Encore quelques Coding Clubs… »): the PO, after a first
  * look, wants a talent to know what to do. `{camp}` is the camp its badge
@@ -105,7 +108,7 @@ const BADGE_LINES: readonly (readonly [string, string, string | null])[] = [
   ],
   [
     'premiers-pas',
-    "Ta toute première activité ! Je me souviens, t'étais tout timide.",
+    'Ta toute première activité ! Le premier pas est le plus dur. Enfin, la première palme.',
     'Termine une activité, je promets de pas cancaner trop fort.',
   ],
   [

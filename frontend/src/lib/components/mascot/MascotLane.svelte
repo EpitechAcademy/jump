@@ -36,6 +36,16 @@
   the middle of the screen, the lane's duck is out of sight, so there is never
   two of him.
 
+  What he says is seen. The header scrolls away with its page, and a talent
+  far down it who clicks a badge of their collection asked him a question
+  whose answer was said out of sight (QA, 03/12/2026). So when he has a line
+  to say, or comes up from his sleep to answer, while his water is above the
+  screen, his water comes to the talent (`surfaced`): pinned to the screen
+  where the header draws it on a page not scrolled, so a talent who scrolls
+  back up finds him exactly where he is. He goes back once he has said it.
+  The same duck, never a second one drawn elsewhere: his spot, his turn to
+  the talent, his way up and his way back under are the lane's as ever.
+
   Less motion asked: he stays put, does not bob, hop, squash or follow the
   pointer, and his dives are fades. His bubble still fades in, and his joy is
   in his eyes alone.
@@ -49,8 +59,9 @@
   lines, and what he says is picked by the controller.
 -->
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { fade } from '#lib/motion/index.ts';
+  import { onMount, untrack } from 'svelte';
+  import { DURATION, fade } from '#lib/motion/index.ts';
+  import { EASE_STANDARD_POINTS } from '#lib/motion/tokens.ts';
   import { DEFAULT_MASCOT_LOOK } from '#lib/domain/mascot.ts';
   import EpiDuck, { eyesOnScreen, type DuckEyes } from './EpiDuck.svelte';
   import MascotBubble from './MascotBubble.svelte';
@@ -62,6 +73,13 @@
 
   /** Width of the duck in profile, at the header's size (h-11). */
   const DUCK_WIDTH = 48;
+  /**
+   * Half his bubble at its widest (`max-w-56`) and a margin: the room a
+   * bubble centred under him needs on each side.
+   */
+  const BUBBLE_REACH = 120;
+  /** How far he stands above the water line, the lane's bottom edge. */
+  const DUCK_HEIGHT = 44;
   /** Swimming speed, pixels per second: unhurried, a duck on a pond. */
   const SPEED = 28;
   /**
@@ -75,6 +93,7 @@
   let look = $derived(mascot?.look ?? DEFAULT_MASCOT_LOOK);
 
   let lane = $state<HTMLDivElement>();
+  let water = $state<HTMLDivElement>();
   let swimmer = $state<HTMLDivElement>();
   let diver = $state<HTMLDivElement>();
   let squasher = $state<HTMLDivElement>();
@@ -104,6 +123,58 @@
   let eyes = $derived<DuckEyes>(
     mascot?.joy != null ? 'joy' : eyesClosed ? 'shut' : 'open',
   );
+
+  // He has something for the talent to see: a line, or his way up from his
+  // sleep to answer and his way back under. His joy without a word is not
+  // worth following the talent for.
+  let showing = $derived(
+    mascot != null &&
+      !mascot.onStage &&
+      (mascot.bubble !== null || (mascot.asleep && phase !== 'under')),
+  );
+  /** His water is pinned to the screen: the header is above it. */
+  let surfaced = $state(false);
+  /** Where the header draws his water on a page not scrolled. */
+  let berth = $state.raw({ left: 0, top: 0, width: 0 });
+
+  // Decided when he starts, and held until he is done: a talent who scrolls
+  // while he speaks does not send him back and forth.
+  $effect(() => {
+    if (!lane || !water) return;
+    const pinned = untrack(() => surfaced);
+    if (!showing) {
+      if (!pinned) return;
+      // He leaves as anything does (`fast`), then his water is the header's.
+      const leaving = water.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: DURATION.fast,
+        fill: 'forwards',
+      });
+      const back = () => {
+        leaving.cancel();
+        surfaced = false;
+      };
+      leaving.finished.then(back, () => {});
+      return () => leaving.cancel();
+    }
+    if (pinned) return;
+    const at = lane.getBoundingClientRect();
+    // In sight when all of him is, head included.
+    if (at.bottom >= DUCK_HEIGHT) return;
+    berth = { left: at.left, top: at.top + window.scrollY, width: at.width };
+    surfaced = true;
+    water.animate(
+      mascot?.reducedMotion
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [
+            { opacity: 0, transform: 'translateY(-12px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+          ],
+      {
+        duration: DURATION.base,
+        easing: `cubic-bezier(${EASE_STANDARD_POINTS.join(', ')})`,
+      },
+    );
+  });
 
   // State, so the effect that pauses the swim follows each new leg.
   let swimAnimation = $state.raw<Animation | null>(null);
@@ -244,13 +315,22 @@
     return () => motion?.cancel();
   });
 
-  // Keep his bubble on screen: centred under him, or pinned to the lane's
-  // edge he is near.
+  // Keep his bubble on screen: centred under him where the screen has the
+  // room, else opening from him towards the side that has it. Judged on the
+  // screen, never on the lane: on a phone his lane is hardly wider than he
+  // is, and a bubble aligned on its edge ran off the screen's (QA,
+  // 03/12/2026).
   $effect(() => {
     if (!mascot?.bubble || !lane) return;
-    const x = currentX();
-    const room = lane.clientWidth;
-    bubbleAlign = x < 90 ? 'start' : x > room - 140 ? 'end' : 'center';
+    const centre =
+      lane.getBoundingClientRect().left + currentX() + DUCK_WIDTH / 2;
+    const fits =
+      centre - BUBBLE_REACH >= 0 && centre + BUBBLE_REACH <= window.innerWidth;
+    bubbleAlign = fits
+      ? 'center'
+      : centre < window.innerWidth / 2
+        ? 'start'
+        : 'end';
   });
 
   onMount(() => {
@@ -453,78 +533,92 @@
     bind:this={lane}
     class="lane relative z-30 h-8 min-w-12 flex-1 self-stretch sm:min-w-24"
   >
-    <!-- Out of sight, not out of the page, while a celebration draws him in
+    <!-- His water: the lane's own room, or the same room pinned to the
+         screen while he has something to say and the header is above it
+         (`surfaced`). Pinned, it lets a click through to the page under it,
+         but for him. -->
+    <div
+      bind:this={water}
+      class={surfaced
+        ? 'pointer-events-none fixed top-(--berth-top) left-(--berth-left) h-8 w-(--berth-width)'
+        : 'absolute inset-0'}
+      style:--berth-top="{berth.top}px"
+      style:--berth-left="{berth.left}px"
+      style:--berth-width="{berth.width}px"
+    >
+      <!-- Out of sight, not out of the page, while a celebration draws him in
          the middle of the screen: he holds still, so the spot the scene
          measures is still his when it lands him back on it. -->
-    <div
-      bind:this={swimmer}
-      class="absolute bottom-0 left-0 w-12"
-      class:invisible={mascot.onStage}
-    >
-      <!-- The water line is this box's bottom edge. -->
       <div
-        class="absolute bottom-0 left-1/2 h-12 w-16 -translate-x-1/2 overflow-hidden"
+        bind:this={swimmer}
+        class="absolute bottom-0 left-0 w-12"
+        class:invisible={mascot.onStage}
       >
-        {#if phase !== 'under'}
-          <div
-            bind:this={diver}
-            class="absolute inset-x-0 bottom-0 flex justify-center"
-          >
-            <div class="bob">
-              <div bind:this={squasher} class="origin-bottom">
-                <div bind:this={turner}>
-                  <button
-                    type="button"
-                    data-mascot-lane-duck
-                    onclick={onPoke}
-                    disabled={phase !== 'awake'}
-                    aria-label="Parler à {look.name}"
-                    class="block cursor-pointer rounded-full disabled:cursor-default"
-                  >
-                    {#if front}
-                      <EpiDuck
-                        pose="front"
-                        {look}
-                        {eyes}
-                        {gaze}
-                        class="h-11 w-10"
-                      />
-                    {:else}
-                      <EpiDuck
-                        pose="side"
-                        {look}
-                        {eyes}
-                        {gaze}
-                        class="h-11 w-12 {facingLeft ? '-scale-x-100' : ''}"
-                      />
-                    {/if}
-                  </button>
+        <!-- The water line is this box's bottom edge. -->
+        <div
+          class="absolute bottom-0 left-1/2 h-12 w-16 -translate-x-1/2 overflow-hidden"
+        >
+          {#if phase !== 'under'}
+            <div
+              bind:this={diver}
+              class="absolute inset-x-0 bottom-0 flex justify-center"
+            >
+              <div class="bob">
+                <div bind:this={squasher} class="origin-bottom">
+                  <div bind:this={turner}>
+                    <button
+                      type="button"
+                      data-mascot-lane-duck
+                      onclick={onPoke}
+                      disabled={phase !== 'awake'}
+                      aria-label="Parler à {look.name}"
+                      class="pointer-events-auto block cursor-pointer rounded-full disabled:cursor-default"
+                    >
+                      {#if front}
+                        <EpiDuck
+                          pose="front"
+                          {look}
+                          {eyes}
+                          {gaze}
+                          class="h-11 w-10"
+                        />
+                      {:else}
+                        <EpiDuck
+                          pose="side"
+                          {look}
+                          {eyes}
+                          {gaze}
+                          class="h-11 w-12 {facingLeft ? '-scale-x-100' : ''}"
+                        />
+                      {/if}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          {/if}
+        </div>
+
+        {#if mascot.bubble}
+          {#key mascot.bubble.id}
+            <div
+              in:fade
+              out:fade
+              aria-hidden="true"
+              class="pointer-events-none absolute top-full z-30 mt-3 w-max max-w-56
+              {bubbleAlign === 'start'
+                ? 'left-0'
+                : bubbleAlign === 'end'
+                  ? 'right-0'
+                  : 'left-1/2 -translate-x-1/2'}"
+            >
+              <MascotBubble size="sm" tailAt={bubbleAlign} class="text-center">
+                {mascot.bubble.text}
+              </MascotBubble>
+            </div>
+          {/key}
         {/if}
       </div>
-
-      {#if mascot.bubble}
-        {#key mascot.bubble.id}
-          <div
-            in:fade
-            out:fade
-            aria-hidden="true"
-            class="pointer-events-none absolute top-full z-30 mt-3 w-max max-w-56
-              {bubbleAlign === 'start'
-              ? 'left-0'
-              : bubbleAlign === 'end'
-                ? 'right-0'
-                : 'left-1/2 -translate-x-1/2'}"
-          >
-            <MascotBubble size="sm" tailAt={bubbleAlign} class="text-center">
-              {mascot.bubble.text}
-            </MascotBubble>
-          </div>
-        {/key}
-      {/if}
     </div>
     <!-- One live region for everything he says, so a screen reader hears each
          line once; the drawn bubble is for the eyes. -->

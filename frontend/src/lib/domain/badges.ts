@@ -125,6 +125,39 @@ export type CollectedBadge = {
   lines: string[];
 };
 
+/**
+ * What the talent's collection is called, wherever a screen names it: over
+ * the collection on Mon parcours, and on the duck's stage when a badge joins
+ * it. One name, so a talent told « Mon Epidex 3 / 22 » looks for those words.
+ */
+export const EPIDEX_TITLE = 'Mon Epidex';
+
+/** How full a talent's collection is: the badges they hold, of those it shows. */
+export type BadgeCount = { earned: number; total: number };
+
+/**
+ * The badges a talent earned and has not been told of (#556), in the
+ * collection's order, and how full that collection is with them in it: what
+ * their announcement counts up to.
+ */
+export type OwedBadges = { badges: CollectedBadge[]; collection: BadgeCount };
+
+/**
+ * What heads the announcement of `count` badges: over the stickers on the
+ * duck's stage, and for a screen reader.
+ */
+export function newBadgesHeading(count: number): string {
+  return count === 1 ? 'Nouveau badge' : `${count} nouveaux badges`;
+}
+
+/**
+ * The most badges one page load announces, and one acknowledgement marks: far
+ * above a catalogue the PO writes by the score, and what keeps the two
+ * agreeing, since an acknowledgement refused for its size would leave its
+ * badges owed, and announced again on every page.
+ */
+export const BADGE_ANNOUNCEMENT_MAX = 100;
+
 /** A talent's collection (#551), what `loadBadgeCollection` hands the page. */
 export type BadgeCollection = {
   badges: CollectedBadge[];

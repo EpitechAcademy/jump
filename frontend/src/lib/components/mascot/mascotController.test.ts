@@ -235,6 +235,18 @@ describe('MascotController, the lines that wait their turn', () => {
     expect(mascot.bubble).toMatchObject({ text: 'Salut Lina\u00A0!' });
   });
 
+  it('remembers what his stage took, from one page to the next', () => {
+    // The stage is remade with every page and he is not: where no mark is
+    // written (an admin looking through the session), the same scene would
+    // otherwise play on each page opened.
+    const mascot = talkative();
+    expect(mascot.celebrateOnce('badge:pionnier')).toBe(true);
+    expect(mascot.celebrateOnce('badge:pionnier')).toBe(false);
+    expect(mascot.celebrateOnce('badge:en-feu')).toBe(true);
+    // Another talent's duck, or his own after a full load, knows nothing.
+    expect(talkative().celebrateOnce('badge:pionnier')).toBe(true);
+  });
+
   it('stays on the stage that holds him when the one before lets go', () => {
     // The talent left a page mid-celebration onto one with its own: the page
     // left behind letting go must not bring the header's duck back, nor its

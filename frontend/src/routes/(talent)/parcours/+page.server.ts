@@ -2,10 +2,11 @@ import type { PageServerLoad } from './$types';
 import { error } from '@sveltejs/kit';
 import { loadTalentParcours } from '#lib/server/talent/parcours.ts';
 import { loadBadgeCollection } from '#lib/server/talent/badgeCollection.ts';
+import { loadPendingCelebrations } from '#lib/server/talent/celebrations.ts';
 import { toDateKey } from '#lib/domain/planningTime.ts';
 import { getTalentHome } from '#lib/server/services/talentHomeService.ts';
 
-export const load: PageServerLoad = async ({ locals }) => {
+export const load: PageServerLoad = async ({ locals, cookies }) => {
   if (!locals.talent) {
     throw error(401, 'Non autorisé');
   }
@@ -17,9 +18,14 @@ export const load: PageServerLoad = async ({ locals }) => {
   // The badges in the talent's own calendar, the day the duck greets them on:
   // which of his lines are live today, and the month each badge was earned.
   const timeZone = locals.talentTimezone ?? 'Europe/Paris';
-  const [parcours, collection] = await Promise.all([
+  // What the duck still owes the talent is played here too (#556): this page
+  // draws an earned badge in colour, so one it has not announced would be
+  // found in the collection before its scene, and the scene would then tell
+  // the talent what they had already seen.
+  const [parcours, collection, celebrations] = await Promise.all([
     loadTalentParcours(locals.talent.id, now),
     loadBadgeCollection(locals.talent.id, toDateKey(now, timeZone), timeZone),
+    loadPendingCelebrations(locals.talent, cookies, timeZone),
   ]);
 
   // A journey that has not begun points to the one event the campus puts
@@ -33,6 +39,7 @@ export const load: PageServerLoad = async ({ locals }) => {
   return {
     parcours,
     collection,
+    celebrations,
     invitation: highlighted
       ? { name: highlighted.name, signupUrl: highlighted.signupUrl }
       : null,

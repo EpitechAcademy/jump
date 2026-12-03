@@ -16,6 +16,10 @@
 //     closing the staff writes, an admin's configuration, a reward granted
 //     from a file.
 //
+// An award is born owed its announcement: the talent's duck tells them of it
+// on the next page that can (#556), and what marks it told is
+// `markBadgeAwardsSeen`, here because the seed marks through it too.
+//
 // Every counter reads the rule the rest of Jump reads it with, imported, never
 // restated. Set-wise: one grouped query per badge, whatever the number of
 // talents, so the sweep costs the number of live badges.
@@ -369,4 +373,23 @@ export async function awardDueBadges(
     awarded += count;
   }
   return awarded;
+}
+
+/**
+ * Mark the badges a page showed this talent as told (#556), dated `now`. Only
+ * an award still owed is stamped, so a second acknowledgement, a stale tab or
+ * a key the talent does not hold changes nothing, and the day a badge was
+ * first shown is never moved.
+ */
+export async function markBadgeAwardsSeen(
+  tx: Tx,
+  talentId: string,
+  badgeKeys: readonly string[],
+  now: Date,
+): Promise<void> {
+  if (badgeKeys.length === 0) return;
+  await tx.badge_Award.updateMany({
+    where: { talentId, badgeKey: { in: [...badgeKeys] }, seenAt: null },
+    data: { seenAt: now },
+  });
 }

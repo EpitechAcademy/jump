@@ -6,6 +6,7 @@
   import LevelCard from '#lib/components/talent/LevelCard.svelte';
   import ParcoursTimeline from '#lib/components/talent/ParcoursTimeline.svelte';
   import EpidexCard from '#lib/components/talent/EpidexCard.svelte';
+  import MascotStage from '#lib/components/mascot/MascotStage.svelte';
 
   // « Mon parcours » after the 2027 mockup (#445): the level, then the badge
   // collection (#551) and the journey event by event, side by side where
@@ -21,6 +22,10 @@
 <svelte:head>
   <title>Mon parcours</title>
 </svelte:head>
+
+<!-- What the duck still owes the talent plays here as on the home (#556): a
+     badge this page draws in colour is announced before it is found there. -->
+<MascotStage pending={data.celebrations} />
 
 <div class="flex min-h-screen flex-col">
   <TalentPageHeader title="Mon parcours" backLabel="Retour à l'accueil" />
