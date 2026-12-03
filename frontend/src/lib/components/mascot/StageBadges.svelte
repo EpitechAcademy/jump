@@ -66,7 +66,7 @@
 <script lang="ts">
   import BadgeSticker from '#lib/components/talent/BadgeSticker.svelte';
   import { fade } from '#lib/motion/index.ts';
-  import { newBadgesHeading } from '#lib/domain/badges.ts';
+  import { EPIDEX_TITLE, newBadgesHeading } from '#lib/domain/badges.ts';
   import {
     badgeCountAt,
     type BadgeCelebration,
@@ -112,7 +112,7 @@
   <!-- Where they go: the collection's count, as « Mon Epidex » shows it.
        Above them, clear of his hop. -->
   <p class="badge-count epi-overline text-white/70">
-    Mon Epidex
+    {EPIDEX_TITLE}
     {#key count}
       <span class="badge-counted text-white">{count}</span>
     {/key}

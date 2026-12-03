@@ -125,6 +125,13 @@ export type CollectedBadge = {
   lines: string[];
 };
 
+/**
+ * What the talent's collection is called, wherever a screen names it: over
+ * the collection on Mon parcours, and on the duck's stage when a badge joins
+ * it. One name, so a talent told « Mon Epidex 3 / 22 » looks for those words.
+ */
+export const EPIDEX_TITLE = 'Mon Epidex';
+
 /** How full a talent's collection is: the badges they hold, of those it shows. */
 export type BadgeCount = { earned: number; total: number };
 

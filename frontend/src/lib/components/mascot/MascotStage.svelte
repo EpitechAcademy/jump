@@ -74,7 +74,7 @@
   } from '#lib/domain/celebrations.ts';
   import EpiDuck, { STAGE_ATLAS_URL } from './EpiDuck.svelte';
   import MascotBubble from './MascotBubble.svelte';
-  import { newBadgesHeading } from '#lib/domain/badges.ts';
+  import { EPIDEX_TITLE, newBadgesHeading } from '#lib/domain/badges.ts';
   import StageBadges, {
     BADGE_GHOST_MS,
     BADGE_HOLD_MS,
@@ -437,7 +437,7 @@
    */
   function badgesSpoken({ badges, collection }: BadgeCelebration): string {
     const names = badges.map((badge) => badge.label).join(', ');
-    return `${newBadgesHeading(badges.length)} : ${names}. Mon Epidex : ${collection.earned} sur ${collection.total}.`;
+    return `${newBadgesHeading(badges.length)} : ${names}. ${EPIDEX_TITLE} : ${collection.earned} sur ${collection.total}.`;
   }
 
   /** Asked for less motion, his eyes do not move: his joy stays in them. */

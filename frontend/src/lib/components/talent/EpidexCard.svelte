@@ -5,7 +5,7 @@
     badgeQuestionOf,
     useMascot,
   } from '#lib/components/mascot/mascotController.svelte.ts';
-  import type { BadgeCollection } from '#lib/domain/badges.ts';
+  import { EPIDEX_TITLE, type BadgeCollection } from '#lib/domain/badges.ts';
   import { cn } from '#lib/utils.ts';
 
   // « Mon Epidex », the talent's badge collection on Mon parcours, as the 2027
@@ -27,7 +27,9 @@
 
 <Card class="gap-3 p-6" role="region" aria-labelledby={titleId}>
   <div class="flex flex-wrap items-baseline justify-between gap-2">
-    <h2 id={titleId} class="epi-overline text-muted-foreground">Mon Epidex</h2>
+    <h2 id={titleId} class="epi-overline text-muted-foreground">
+      {EPIDEX_TITLE}
+    </h2>
     <p class="font-mono text-overline font-bold text-foreground">
       {collection.earned} / {collection.badges.length}
       <span class="sr-only">badges obtenus</span>
