@@ -76,6 +76,13 @@ export const BUBBLE_MS = 5000;
 export const BETWEEN_LINES_MS = 600;
 /** How long after arrival he greets: the page settles first. */
 export const GREETING_DELAY_MS = 2000;
+/**
+ * How long he swims in the header between a celebration and his question. With
+ * none, he touched the header and left it at once: the middle of the screen,
+ * the header and its bottom corner in about a second, which read as a bounce
+ * (QA, 08/12/2026).
+ */
+export const BACK_FROM_STAGE_MS = 4000;
 /** How long he beams when he rejoices without a word (`rejoice`). */
 export const REJOICE_MS = 1600;
 /**
@@ -230,8 +237,9 @@ export class MascotController {
   #stage: object | null = null;
   /** Lets him go back to the header once his invitation is answered. */
   #releaseInvitation: (() => void) | null = null;
-  /** He means to ask, as soon as he is free. */
+  /** He means to ask, once his wait is over and he is free. */
   #wantsToInvite = false;
+  /** The wait before he may ask (`#waitToInvite`), undefined once it is over. */
   #inviteTimer: ReturnType<typeof setTimeout> | undefined;
   /** What his stage has taken already, by identity (`celebrateOnce`). */
   #celebrated = new Set<string>();
@@ -429,13 +437,9 @@ export class MascotController {
       return () => {};
     }
     if (this.#arrival?.moment !== 'away') this.#dropArrival();
-    clearTimeout(this.#inviteTimer);
-    this.#inviteTimer = setTimeout(() => {
-      if (this.inviting) return;
-      this.#wantsToInvite = true;
-      this.#inviteIfFree();
-    }, GREETING_DELAY_MS);
-    return () => this.#withdrawInvitation();
+    this.#wantsToInvite = true;
+    this.#waitToInvite(GREETING_DELAY_MS);
+    return () => this.withdrawInvitation();
   }
 
   /** The talent calls him back to his question, over whatever he was saying. */
@@ -450,16 +454,30 @@ export class MascotController {
    */
   postponeInvitation(): void {
     if (!this.inviting) return;
-    this.#withdrawInvitation();
+    this.withdrawInvitation();
     this.inviting = null;
     const release = this.#releaseInvitation;
     this.#releaseInvitation = null;
     release?.();
   }
 
-  #withdrawInvitation(): void {
+  /**
+   * He no longer means to come and ask: the page he would have asked on is
+   * left. One he is already asking is put off instead (`postponeInvitation`).
+   */
+  withdrawInvitation(): void {
     clearTimeout(this.#inviteTimer);
+    this.#inviteTimer = undefined;
     this.#wantsToInvite = false;
+  }
+
+  /** He asks in `ms` at the earliest, in place of any wait under way. */
+  #waitToInvite(ms: number): void {
+    clearTimeout(this.#inviteTimer);
+    this.#inviteTimer = setTimeout(() => {
+      this.#inviteTimer = undefined;
+      this.#inviteIfFree();
+    }, ms);
   }
 
   #invitedMark(): string {
@@ -471,14 +489,14 @@ export class MascotController {
    * on the water, or under it when he sleeps.
    */
   #inviteIfFree(): void {
-    if (!this.#wantsToInvite || !this.invitation) return;
+    if (!this.#wantsToInvite || this.#inviteTimer || !this.invitation) return;
     if (this.#expression || this.onStage) return;
     if (this.state !== (this.asleep ? 'under' : 'awake')) return;
     this.#invite('offered');
   }
 
   #invite(how: 'offered' | 'asked'): void {
-    this.#withdrawInvitation();
+    this.withdrawInvitation();
     this.#remember(INVITED_KEY, this.#invitedMark());
     this.#releaseInvitation = this.enterStage();
     this.inviting = how;
@@ -537,8 +555,8 @@ export class MascotController {
   }
 
   /**
-   * A celebration, or his invitation, takes him: the header's duck steps out of sight, and what
-   * he was saying there waits until he is back. The celebration is the
+   * A celebration, or his invitation, takes him: the header's duck steps out
+   * of sight, and what he was saying there waits until he is back. The celebration is the
    * visit's greeting: an arrival line not yet said is dropped, and none is
    * said on a later page of the visit. Coming back from a party to say hello
    * read as a duck who had not been there.
@@ -547,7 +565,8 @@ export class MascotController {
    * only once: a stage that took him over from another (the talent navigated
    * mid-celebration onto a page with its own) keeps him until it is done,
    * whenever the page left behind lets go. A celebration that takes him from
-   * his invitation suspends it: he comes back to it afterwards.
+   * his invitation suspends it: he comes back to it afterwards, once he has
+   * swum a little (`BACK_FROM_STAGE_MS`).
    */
   enterStage(): () => void {
     if (this.inviting) {
@@ -567,6 +586,7 @@ export class MascotController {
       if (this.#stage !== stage) return;
       this.#stage = null;
       this.onStage = false;
+      if (this.#wantsToInvite) this.#waitToInvite(BACK_FROM_STAGE_MS);
       this.#settle();
     };
   }

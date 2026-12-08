@@ -17,6 +17,7 @@ vi.mock('svelte-sonner', () => ({ toast: { error: toastError } }));
 
 const {
   MascotController,
+  BACK_FROM_STAGE_MS,
   BETWEEN_LINES_MS,
   BUBBLE_MS,
   DIVE_MS,
@@ -742,11 +743,16 @@ describe('MascotController, asking for feedback', () => {
       await after(GREETING_DELAY_MS);
       expect(mascot.inviting).toBeNull();
       first();
+      // Back in the header a while first, never straight off the stage.
+      await after(BACK_FROM_STAGE_MS - 1);
+      expect(mascot.inviting).toBeNull();
+      await after(1);
       expect(mascot.inviting).toBe('offered');
 
       const second = mascot.enterStage();
       expect(mascot.inviting).toBeNull();
       second();
+      await after(BACK_FROM_STAGE_MS);
       expect(mascot.inviting).toBe('offered');
 
       mascot.postponeInvitation();
@@ -755,6 +761,18 @@ describe('MascotController, asking for feedback', () => {
       expect(mascot.state).toBe(asleep ? 'under' : 'awake');
     },
   );
+
+  it('swims first after a celebration shorter than his wait', async () => {
+    const mascot = owed();
+    mascot.offerInvitation();
+    const release = mascot.enterStage();
+    await after(GREETING_DELAY_MS - 1);
+    release();
+    await after(BACK_FROM_STAGE_MS - 1);
+    expect(mascot.inviting).toBeNull();
+    await after(1);
+    expect(mascot.inviting).toBe('offered');
+  });
 
   it('drops his question for the talent: a badge clicked, a goodnight', async () => {
     const mascot = owed();

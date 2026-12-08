@@ -106,7 +106,10 @@
   });
 
   onNavigate(({ from, to }) => {
-    if (from?.url.pathname !== to?.url.pathname) mascot?.postponeInvitation();
+    if (from?.url.pathname === to?.url.pathname) return;
+    // Asking, or about to come back to it after a celebration that cut in.
+    mascot?.postponeInvitation();
+    mascot?.withdrawInvitation();
   });
 
   async function later(): Promise<void> {

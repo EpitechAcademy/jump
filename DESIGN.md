@@ -941,7 +941,8 @@ margins on a phone. No veil, and only the bubble takes clicks: the page stays
 live under it, and it waits for an answer rather than timing out. There he bobs
 and blinks as in the header. Put off, he flies back, and a 24px « … » bubble
 over his back keeps the question at hand on every page, hidden while he speaks.
-Asleep or asked for less motion, he fades in and out instead of flying.
+Asleep or asked for less motion, he fades in and out instead of flying. After a
+celebration he swims in the header for 4 s before he flies down.
 
 **His bubble is a speech bubble** (`MascotBubble`): the card's surface with a
 2px `primary` outline and a tail pointing at him, his words in the mono face,
