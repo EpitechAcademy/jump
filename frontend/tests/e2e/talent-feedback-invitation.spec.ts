@@ -35,8 +35,19 @@ test('demande son avis au talent, attend, puis ne demande plus', async ({
   await expect(question).toContainText(E2E.askedEventName);
   // The migration's default line.
   await expect(question).toContainText('Tu me donnes ton avis, Sacha');
+  // Far down the page, the header out of sight: the focus goes back to the
+  // duck in it, and the talent stays where they were reading.
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ ...viewport, height: 360 });
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const reading = await scrollY();
+  expect(reading).toBeGreaterThan(100);
   await question.getByRole('button', { name: 'Plus tard' }).click();
   await expect(question).toHaveCount(0);
+  await expect(callBack).toBeFocused();
+  expect(await scrollY()).toBe(reading);
+  await page.setViewportSize(viewport);
 
   // Within the app: a full load would hide a question lost on the way.
   await page.getByRole('link', { name: 'Mon parcours' }).first().click();
@@ -52,10 +63,14 @@ test('demande son avis au talent, attend, puis ne demande plus', async ({
   await expect(callBack).toHaveCount(0);
 
   // The next visit has it at hand again. The small bubble is not a target of
-  // its own: a tap where it is drawn reaches him.
+  // its own: a tap where it is drawn reaches him. Tapped until he comes: the
+  // server draws the bubble, and a tap before the page is live does nothing.
   await page.reload();
   const sign = (await page.locator('[data-mascot-question]').boundingBox())!;
-  await page.mouse.click(sign.x + 4, sign.y + sign.height / 2);
+  await expect(async () => {
+    await page.mouse.click(sign.x + 4, sign.y + sign.height / 2);
+    await expect(question).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await answer.click();
 
   await expect(page.getByText("Qu'as-tu pensé de la journée ?")).toBeVisible();
