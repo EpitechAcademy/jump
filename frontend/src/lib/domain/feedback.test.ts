@@ -41,6 +41,16 @@ describe('eventToAskAbout', () => {
     );
   });
 
+  it('tells two clubs of one day apart by their hour, in any order', () => {
+    const morning = event('morning', '2026-12-09', { startMinutes: 9 * 60 });
+    const afternoon = event('afternoon', '2026-12-09', {
+      startMinutes: 14 * 60,
+    });
+    const evening = at('2026-12-09', '18:00');
+    expect(eventToAskAbout([morning, afternoon], evening)).toBe(afternoon);
+    expect(eventToAskAbout([afternoon, morning], evening)).toBe(afternoon);
+  });
+
   it('waits two hours after the talents are expected', () => {
     const club = event('club', '2026-12-09', { startMinutes: 14 * 60 });
     expect(eventToAskAbout([club], at('2026-12-09', '08:00'))).toBeNull();

@@ -48,7 +48,8 @@ export type FeedbackEvent = {
  * The one event a talent may be asked about at `now`: the last to have started
  * among theirs, until `FEEDBACK_ASKED_DAYS` after its last day. An event still
  * to come never hides the one just lived, which is the case of every talent
- * who signed up to come back.
+ * who signed up to come back. Two events on one day are told apart by the hour
+ * the talents are expected, which their stored date does not carry.
  *
  * One event, never a list: a talent who skipped three forms is asked about
  * the last event, not walked through the three. Within the window, when to ask
@@ -62,23 +63,26 @@ export function eventToAskAbout<T extends FeedbackEvent>(
   return events
     .filter((event) => isAskable(event, now))
     .reduce<T | null>(
-      (last, event) => (last && last.date >= event.date ? last : event),
+      (last, event) =>
+        last && expectedAt(last) >= expectedAt(event) ? last : event,
       null,
     );
 }
 
-function isAskable(event: FeedbackEvent, now: Date): boolean {
-  const { timezone } = event;
-  const expected = fromWallClock(
-    toDateKey(event.date, timezone),
-    minutesToHHMM(effectiveStartMinutes(event.startMinutes)),
+/** When the talents are expected on the event's first day. */
+function expectedAt({ date, startMinutes, timezone }: FeedbackEvent): Date {
+  return fromWallClock(
+    toDateKey(date, timezone),
+    minutesToHHMM(effectiveStartMinutes(startMinutes)),
     timezone,
   );
-  if (
-    now.getTime() <
-    expected.getTime() + FEEDBACK_ASKED_AFTER_MINUTES * 60_000
-  )
-    return false;
+}
+
+function isAskable(event: FeedbackEvent, now: Date): boolean {
+  const { timezone } = event;
+  const askedFrom =
+    expectedAt(event).getTime() + FEEDBACK_ASKED_AFTER_MINUTES * 60_000;
+  if (now.getTime() < askedFrom) return false;
   const lastDay = toDateKey(
     eventWindowEnd(event.date, event.endDate),
     timezone,

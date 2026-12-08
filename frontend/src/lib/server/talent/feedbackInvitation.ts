@@ -17,8 +17,8 @@ import {
 /**
  * The form `talentId` is still expected to answer, or null. The event is picked
  * first (`eventToAskAbout`), among those that carry a form, and its form judged
- * after: an event whose form is answered, unpublished or not asked for means
- * nothing is owed, never that an older event is dug up.
+ * after: while an event whose form is answered, unpublished or not asked for is
+ * the one picked, nothing is owed, and no older event is asked about instead.
  *
  * Read through the enrolments the form's own page accepts
  * (`feedbackParticipationWhere`), so the invitation never leads to a refusal.
@@ -34,6 +34,8 @@ export async function loadFeedbackInvitation(
         { event: { feedbackFormId: { not: null }, date: { lte: now } } },
       ],
     },
+    // Two events expected at the same hour: the same one on every load.
+    orderBy: { eventId: 'asc' },
     select: {
       event: {
         select: {
