@@ -180,6 +180,7 @@ const familyReaders = [
   ...walk('src/routes/(parent)'),
   'src/lib/server/services/talentHomeHero.ts',
   'src/lib/server/services/workshopService.ts',
+  'src/lib/server/talent/feedbackInvitation.ts',
   'src/lib/server/talent/parcours.ts',
 ].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 

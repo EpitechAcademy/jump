@@ -1,3 +1,6 @@
+import { effectiveStartMinutes, eventWindowEnd, minutesToHHMM } from './event';
+import { daysBetween, fromWallClock, toDateKey } from './planningTime';
+
 /**
  * Stable key of the recommendation question. It is the single most important
  * question, reusable across every feedback form, so the dev feedback page
@@ -18,23 +21,75 @@ export const RECO_QUESTION_KEY = 'reco';
 export const RECO_VERDICT_LABEL = 'Recommandation';
 
 /**
- * Returns the slug of the first dashboard-nudge form the talent still owes for the
- * event, or null. The candidate forms come from the DB (`Feedback_Form.dashboardNudge`),
- * so adding a nudged form needs no code change.
- *
- * Timing is staff-controlled, not deadline-driven: the card is shown from the event
- * start onward, and the precise relance window is the `dashboardNudge` toggle itself
- * (turned on when staff ask the cohort to fill it IRL, e.g. the Thursday/Friday of
- * the week, and off/archived when done). `existingFormIds` are the form ids already
- * submitted for the event; nudge forms are compared by id, and the URL uses the slug.
+ * How long after an event's last day its talents are still asked what they
+ * thought of it. The reminder is switched on per form (`dashboardNudge`), and
+ * one form serves a whole year of Coding Clubs: without an end, leaving it on
+ * would ask about a club from months ago.
  */
-export function pendingFeedbackForm(
-  eventStart: Date,
+export const FEEDBACK_ASKED_DAYS = 14;
+
+/**
+ * How long after the talents are expected an event may be asked about. Its
+ * stored date is midnight and a form left on is live all day: without this, a
+ * talent would be asked what they thought of an afternoon club that morning,
+ * or while checking in to it.
+ */
+export const FEEDBACK_ASKED_AFTER_MINUTES = 120;
+
+/** What the rule below reads off an event, its days on its campus clock. */
+export type FeedbackEvent = {
+  date: Date;
+  endDate: Date | null;
+  startMinutes: number | null;
+  timezone: string;
+};
+
+/**
+ * The one event a talent may be asked about at `now`: the last to have started
+ * among theirs, until `FEEDBACK_ASKED_DAYS` after its last day. An event still
+ * to come never hides the one just lived, which is the case of every talent
+ * who signed up to come back.
+ *
+ * One event, never a list: a talent who skipped three forms is asked about
+ * the last event, not walked through the three. Within the window, when to ask
+ * stays the staff's, through `dashboardNudge`. Nothing is read of who came:
+ * the émargement is not always kept, and no absence is ever inferred.
+ */
+export function eventToAskAbout<T extends FeedbackEvent>(
+  events: readonly T[],
   now: Date,
-  nudgeForms: { id: string; slug: string }[],
-  existingFormIds: string[],
-): { formId: string } | null {
-  if (now < eventStart) return null;
-  const pending = nudgeForms.find((f) => !existingFormIds.includes(f.id));
-  return pending ? { formId: pending.slug } : null;
+): T | null {
+  return events
+    .filter((event) => isAskable(event, now))
+    .reduce<T | null>(
+      (last, event) => (last && last.date >= event.date ? last : event),
+      null,
+    );
 }
+
+function isAskable(event: FeedbackEvent, now: Date): boolean {
+  const { timezone } = event;
+  const expected = fromWallClock(
+    toDateKey(event.date, timezone),
+    minutesToHHMM(effectiveStartMinutes(event.startMinutes)),
+    timezone,
+  );
+  if (
+    now.getTime() <
+    expected.getTime() + FEEDBACK_ASKED_AFTER_MINUTES * 60_000
+  )
+    return false;
+  const lastDay = toDateKey(
+    eventWindowEnd(event.date, event.endDate),
+    timezone,
+  );
+  return daysBetween(lastDay, toDateKey(now, timezone)) <= FEEDBACK_ASKED_DAYS;
+}
+
+/** A form the talent's duck invites them to answer (#566). */
+export type FeedbackInvitation = {
+  /** The event it is about, as talents read it. */
+  eventName: string;
+  /** The form's page. */
+  href: string;
+};

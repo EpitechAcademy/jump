@@ -239,7 +239,7 @@ export async function resolveWorkspaceEvents(
     }),
   ]);
   const liveFormIds = new Set(liveForms.map((f) => f.id));
-  // Mirrors `eventFormWhere`/`resolveEventForm`: the event resolves a form iff its
+  // Mirrors `resolveEventForm`: the event resolves a form iff its
   // `feedbackFormId` points at a live one. A dangling reference (form unpublished
   // after it was picked) reads as "no form", exactly as the page would resolve it.
   const eventResolvesLiveForm = (e: { feedbackFormId: string | null }) =>

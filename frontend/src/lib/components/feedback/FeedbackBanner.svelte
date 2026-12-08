@@ -1,20 +1,15 @@
 <script lang="ts">
-  import { resolve } from '$app/paths';
   import X from '@lucide/svelte/icons/x';
   import PersonaAvatar from './PersonaAvatar.svelte';
   import CardAction from '#lib/components/talent/CardAction.svelte';
   import type { MascotLook } from '#lib/domain/mascot.ts';
 
   let {
-    eventId,
-    formId,
-    personaIconUrl,
+    href,
     mascot,
   }: {
-    eventId: string;
-    formId: string;
-    personaIconUrl?: string;
-    /** The talent's EpiDuck, who hosts a form with no icon of its own. */
+    href: string;
+    /** The talent's EpiDuck, who asks. */
     mascot: MascotLook;
   } = $props();
   let dismissed = $state(false);
@@ -24,11 +19,7 @@
   <div
     class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-epi-blue/20 bg-epi-blue/5 p-4"
   >
-    <PersonaAvatar
-      iconUrl={personaIconUrl}
-      look={mascot}
-      class="h-8 w-8 shrink-0"
-    />
+    <PersonaAvatar look={mascot} class="h-8 w-8 shrink-0" />
     <!-- basis-56: on a phone the sentence keeps a readable width and the
          action wraps under it, instead of the pill squeezing it to a column. -->
     <p class="min-w-0 flex-1 basis-56 text-sm font-medium text-foreground">
@@ -37,10 +28,7 @@
     <!-- The talent cards' one secondary voice (`CardAction`), not a filled
          button: the home's heavy action is the hero's. Not « C'est parti »
          either, which the training card beside it already says. -->
-    <CardAction
-      href={resolve(`feedback/${eventId}/${formId}`)}
-      class="shrink-0 self-center">Donner mon avis</CardAction
-    >
+    <CardAction {href} class="shrink-0 self-center">Donner mon avis</CardAction>
     <button
       type="button"
       onclick={() => (dismissed = true)}
