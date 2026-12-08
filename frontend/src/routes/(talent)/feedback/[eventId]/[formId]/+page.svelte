@@ -1,10 +1,12 @@
 <script lang="ts">
   import { isHttpError } from '@sveltejs/kit';
+  import { invalidate } from '$app/navigation';
   import { toast } from 'svelte-sonner';
   import TalentPageHeader from '#lib/components/talent/TalentPageHeader.svelte';
   import TalentFooter from '#lib/components/talent/TalentFooter.svelte';
   import ChatScreen from '#lib/components/feedback/ChatScreen.svelte';
   import type { Answers } from '#lib/domain/feedbackForms/schema.ts';
+  import { FEEDBACK_INVITATION_KEY } from '#lib/domain/feedback.ts';
   import { duckHosts } from '#lib/domain/mascot.ts';
   import { useMascot } from '#lib/components/mascot/mascotController.svelte.ts';
   import { submitFeedback } from './feedback.remote.ts';
@@ -19,6 +21,9 @@
         formId: data.formId,
         answers,
       });
+      // Nothing left to ask for (#566). Never `refreshAll`: this page's own load
+      // sends home a talent who answered, over the closing thanks.
+      void invalidate(FEEDBACK_INVITATION_KEY);
       // Thanked once the answers are kept, never over a failure (#540). A
       // questionnaire he hosted has just thanked the talent in his name: the
       // header's duck only beams, or the talent reads the same voice twice.

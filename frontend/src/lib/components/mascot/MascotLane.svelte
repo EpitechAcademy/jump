@@ -33,7 +33,7 @@
 
   Good news (a line whose moment is `joy`, or a `rejoice` with no word, #540)
   gets a hop and his eyes squeezed in joy for as long as it lasts. While a celebration draws him in
-  the middle of the screen, the lane's duck is out of sight, so there is never
+  the middle of the screen, or his question at the bottom of it, the lane's duck is out of sight, so there is never
   two of him.
 
   What he says is seen. The header scrolls away with its page, and a talent
@@ -45,6 +45,9 @@
   back up finds him exactly where he is. He goes back once he has said it.
   The same duck, never a second one drawn elsewhere: his spot, his turn to
   the talent, his way up and his way back under are the lane's as ever.
+
+  Feedback the talent still owes (#566) shows as a small « … » bubble beside
+  him, on every page: it calls him back to his question (`MascotInvitation`).
 
   Less motion asked: he stays put, does not bob, hop, squash or follow the
   pointer, and his dives are fades. His bubble still fades in, and his joy is
@@ -60,10 +63,15 @@
 -->
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { page } from '$app/state';
+  import Ellipsis from '@lucide/svelte/icons/ellipsis';
+  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
   import { DURATION, fade } from '#lib/motion/index.ts';
   import { EASE_STANDARD_POINTS } from '#lib/motion/tokens.ts';
   import { DEFAULT_MASCOT_LOOK } from '#lib/domain/mascot.ts';
   import EpiDuck, { eyesOnScreen, type DuckEyes } from './EpiDuck.svelte';
+  import { Blink } from './blink.svelte.ts';
+  import MascotBob from './MascotBob.svelte';
   import MascotBubble from './MascotBubble.svelte';
   import { DIVE_MS, EMERGE_MS, useMascot } from './mascotController.svelte.ts';
 
@@ -103,7 +111,7 @@
   // only after this one is made.
   let facingLeft = $state(false);
   let idleFront = $state(false);
-  let eyesClosed = $state(false);
+  const blink = new Blink();
   let gaze = $state({ x: 0, y: 0 });
   /** Where his pupils are heading; `gaze` eases towards it every frame. */
   let gazeTarget = { x: 0, y: 0 };
@@ -119,9 +127,18 @@
   let swimming = $derived(
     phase === 'awake' && !mascot?.facingTalent && !mascot?.onStage,
   );
+  // He still has feedback to ask for (#566): a small bubble beside him while
+  // he swims, not while he speaks, sleeps or is drawn elsewhere, nor on the
+  // page where the talent is answering it.
+  let question = $derived(
+    swimming &&
+      !mascot?.asleep &&
+      mascot?.invitation != null &&
+      page.url.pathname !== mascot.invitation.href,
+  );
   // Good news, said or not, lights his eyes up (#540).
   let eyes = $derived<DuckEyes>(
-    mascot?.joy != null ? 'joy' : eyesClosed ? 'shut' : 'open',
+    mascot?.joy != null ? 'joy' : blink.shut ? 'shut' : 'open',
   );
 
   // He has something for the talent to see: a line, or his way up from his
@@ -429,22 +446,6 @@
       }
     }
 
-    async function blink(): Promise<void> {
-      while (alive) {
-        await wait(rand(2500, 6000));
-        if (mascot!.reducedMotion) continue;
-        eyesClosed = true;
-        await wait(130);
-        eyesClosed = false;
-        if (Math.random() < 0.2) {
-          await wait(160);
-          eyesClosed = true;
-          await wait(110);
-          eyesClosed = false;
-        }
-      }
-    }
-
     // His eyes follow a mouse; a finger has nothing to follow. The pointer is
     // only remembered when it moves: where he looks is aimed from his eyes on
     // every frame, so it stays true while he swims under a still pointer, and
@@ -506,10 +507,11 @@
     resized.observe(lane);
 
     void swim();
-    void blink();
+    const stopBlinking = blink.start();
 
     return () => {
       alive = false;
+      stopBlinking();
       for (const t of timers) clearTimeout(t);
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', onPointer);
@@ -563,7 +565,7 @@
               bind:this={diver}
               class="absolute inset-x-0 bottom-0 flex justify-center"
             >
-              <div class="bob">
+              <MascotBob>
                 <div bind:this={squasher} class="origin-bottom">
                   <div bind:this={turner}>
                     <button
@@ -594,10 +596,45 @@
                     </button>
                   </div>
                 </div>
-              </div>
+              </MascotBob>
             </div>
           {/if}
         </div>
+
+        {#if question}
+          <!-- A button of its own: a tap on him stays a game. Over his back,
+               the one corner of his box he leaves empty, so it never hides his
+               face nor reaches the controls beside the lane. -->
+          <div
+            in:fade
+            out:fade
+            class="pointer-events-auto absolute bottom-5 {facingLeft
+              ? '-right-1'
+              : '-left-1'}"
+          >
+            <Tooltip.Root>
+              <Tooltip.Trigger>
+                {#snippet child({ props })}
+                  <button
+                    {...props}
+                    type="button"
+                    data-mascot-question
+                    onclick={() => mascot.openInvitation()}
+                    aria-label="{look.name} a une question pour toi"
+                    class="flex size-6 cursor-pointer items-center justify-center rounded-full border-2 border-primary bg-card text-primary shadow-raised {facingLeft
+                      ? 'rounded-bl-none'
+                      : 'rounded-br-none'}"
+                  >
+                    <Ellipsis class="size-4" aria-hidden="true" />
+                  </button>
+                {/snippet}
+              </Tooltip.Trigger>
+              <Tooltip.Content side="bottom">
+                <p>{look.name} a une question pour toi</p>
+              </Tooltip.Content>
+            </Tooltip.Root>
+          </div>
+        {/if}
 
         {#if mascot.bubble}
           {#key mascot.bubble.id}
@@ -631,23 +668,5 @@
      page, so the name is unique in the document, as it has to be. */
   .lane {
     view-transition-name: epiduck;
-  }
-
-  /* The bob of a duck on water: the one loop he runs while awake. */
-  @media (prefers-reduced-motion: no-preference) {
-    .bob {
-      animation: mascot-bob 2.3s ease-in-out infinite;
-      transform-origin: 50% 85%;
-    }
-  }
-
-  @keyframes mascot-bob {
-    0%,
-    100% {
-      transform: translateY(0) rotate(-3deg);
-    }
-    50% {
-      transform: translateY(-3px) rotate(3deg);
-    }
   }
 </style>

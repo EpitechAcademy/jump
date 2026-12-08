@@ -206,6 +206,7 @@ import { writeMascotLine } from './writes/mascot';
 import { writeCampus } from './writes/campuses';
 import { EMAIL_ACTION_KEYS } from '#lib/domain/emailActions.ts';
 import { INTEREST_KINDS } from '#lib/domain/interests.ts';
+import { FEEDBACK_ASKED_DAYS } from '#lib/domain/feedback.ts';
 import { MASCOT_LINE_MAX, MASCOT_MOMENT_KEYS } from '#lib/domain/mascot.ts';
 import {
   retryPdfJob,
@@ -1234,7 +1235,7 @@ export const ADMIN_API_OPERATIONS = {
         'Anybody with the public link can answer it. Requires an e-mail identity question once published.',
       ),
       dashboardNudge: formFields.dashboardNudge.describe(
-        'The talent dashboard reminds connected talents to answer it. Requires allowsAuthenticatedAccess.',
+        `The duck asks connected talents to answer it, up to ${FEEDBACK_ASKED_DAYS} days after their last event. Requires allowsAuthenticatedAccess.`,
       ),
       questions: z
         .array(feedbackQuestion)

@@ -1,0 +1,69 @@
+/**
+ * The duck asks a talent what they thought of an event (#566). Which event,
+ * when he comes and what holds him back have their own suites; what only a
+ * browser shows is the chain: he comes on the home, « Plus tard » leaves a way
+ * back to his question on another page, that way leads to the form, and once
+ * it is answered nothing asks again, with no reload in between.
+ */
+import { test, expect } from '@playwright/test';
+import { prisma } from './fixtures/db';
+import { E2E, storageStatePath } from './fixtures/identities';
+
+test.use({
+  storageState: storageStatePath(E2E.talentAsked.email),
+  // Asked for less motion, he fades in and stays put, so what beside him is
+  // clicked holds still.
+  contextOptions: { reducedMotion: 'reduce' },
+});
+
+test.beforeEach(async () => {
+  // A CI retry does not re-run the setup project.
+  await prisma.feedback_Submission.deleteMany({
+    where: { formId: E2E.feedbackFormId, talentId: E2E.talentAsked.talentId },
+  });
+});
+
+test('demande son avis au talent, attend, puis ne demande plus', async ({
+  page,
+}) => {
+  const question = page.getByRole('region', { name: 'Question de EpiDuck' });
+  const callBack = page.getByRole('button', {
+    name: 'EpiDuck a une question pour toi',
+  });
+
+  await page.goto('/');
+  await expect(question).toContainText(E2E.askedEventName);
+  // The migration's default line.
+  await expect(question).toContainText('Tu me donnes ton avis, Sacha');
+  await question.getByRole('button', { name: 'Plus tard' }).click();
+  await expect(question).toHaveCount(0);
+
+  // Within the app: a full load would hide a question lost on the way.
+  await page.getByRole('link', { name: 'Mon parcours' }).first().click();
+  await expect(page).toHaveURL(/\/parcours$/);
+  await callBack.click();
+  const answer = question.getByRole('link', { name: 'Donner mon avis' });
+  await expect(answer).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(callBack).toBeFocused();
+  await callBack.click();
+  await answer.click();
+
+  await expect(page.getByText("Qu'as-tu pensé de la journée ?")).toBeVisible();
+  await expect(question).toHaveCount(0);
+  await expect(callBack).toHaveCount(0);
+  await page.getByPlaceholder('Ta réponse...').fill('Une très bonne journée.');
+  // Sent once the chat has said its closing thanks, not on the click.
+  const stored = page.waitForResponse((r) =>
+    new URL(r.url()).pathname.endsWith('/submitFeedback'),
+  );
+  await page.getByRole('button', { name: 'Envoyer ma réponse' }).click();
+  expect((await stored).ok()).toBe(true);
+
+  await page.getByRole('link', { name: 'Accueil' }).first().click();
+  await expect(page).toHaveURL((url) => url.pathname === '/');
+  await expect(
+    page.getByRole('button', { name: 'Parler à EpiDuck' }),
+  ).toBeVisible();
+  await expect(callBack).toHaveCount(0);
+});

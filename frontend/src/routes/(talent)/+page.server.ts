@@ -12,7 +12,6 @@ import {
   getClosestEventForTalent,
   applyCallback,
 } from '#lib/server/services/minigameService.ts';
-import { loadFeedbackInvitation } from '#lib/server/talent/feedbackInvitation.ts';
 import { loadHomeHero } from '#lib/server/services/talentHomeHero.ts';
 import { activitiesToDoCount } from '#lib/domain/workshops.ts';
 
@@ -71,7 +70,6 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
         locals.talentTimezone ?? 'Europe/Paris',
       ),
       note: home.note,
-      feedbackInvitation: await loadFeedbackInvitation(studentId),
     };
   } catch (err) {
     console.error('Error fetching camper dashboard data:', err);

@@ -93,3 +93,6 @@ export type FeedbackInvitation = {
   /** The form's page. */
   href: string;
 };
+
+/** What a page invalidates once the talent has answered, so nothing asks again. */
+export const FEEDBACK_INVITATION_KEY = 'talent:feedback-invitation';

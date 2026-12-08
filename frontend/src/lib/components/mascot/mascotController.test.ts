@@ -41,6 +41,7 @@ function duck(asleep = false) {
     voice: () => ({}),
     tokens: () => ({}),
     arrival: [],
+    invitation: () => null,
     today: '2026-11-24',
   });
 }
@@ -96,6 +97,7 @@ describe('MascotController, poked over and over', () => {
       voice: () => ({ poke: ['Coin !', 'Coin coin !'] }),
       tokens: () => ({}),
       arrival: [],
+      invitation: () => null,
       today: '2026-11-24',
     });
     for (let i = 0; i < 30; i++) {
@@ -194,6 +196,7 @@ describe('MascotController, the lines that wait their turn', () => {
       }),
       tokens: () => ({ prenom: 'Lina' }),
       arrival: [],
+      invitation: () => null,
       today: '2026-11-24',
     });
   }
@@ -316,6 +319,7 @@ describe('MascotController, on arrival', () => {
         { moment: 'eventTomorrow', tokens: { evenement: 'Coding Club' } },
         { moment: 'hello' },
       ],
+      invitation: () => null,
       today: '2026-11-24',
     });
   }
@@ -459,6 +463,7 @@ describe('MascotController, the look the talent chooses', () => {
       voice: () => ({ poke: ['Coin, je suis {canard} !'] }),
       tokens: () => ({}),
       arrival: [],
+      invitation: () => null,
       today: '2026-11-24',
     });
     mascot.choose({ name: 'Gaston' });
@@ -493,6 +498,7 @@ describe('MascotController, asked about a badge', () => {
       voice: () => ({ poke: ['Coin !'], wake: ['Bonjour !'] }),
       tokens: () => ({ prenom: 'Lina' }),
       arrival: [],
+      invitation: () => null,
       today: '2026-11-24',
     });
   }
@@ -644,5 +650,130 @@ describe('MascotController, asked about a badge', () => {
     await after(REJOICE_MS);
     expect(mascot.bubble?.text).toBe(answer);
     expect(mascot.state).toBe('awake');
+  });
+});
+
+/**
+ * He asks for the feedback the talent owes (#566): by himself once a day, never
+ * over a celebration or a welcome back, and never leaving the header without a
+ * duck once it is over.
+ */
+describe('MascotController, asking for feedback', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    const tab = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', {
+      getItem: (key: string) => tab.get(key) ?? null,
+      setItem: (key: string, value: string) => void tab.set(key, value),
+    });
+    putMascotToSleep.mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    putMascotToSleep.mockReset();
+  });
+
+  function owed({
+    asleep = false,
+    away = false,
+  }: { asleep?: boolean; away?: boolean } = {}) {
+    return new MascotController({
+      talentId: 't1',
+      asleep,
+      choice: UNDRESSED,
+      voice: () => ({ hello: ['Salut'], away: ['Te revoilà'] }),
+      tokens: () => ({}),
+      arrival: [{ moment: away ? 'away' : 'hello' }],
+      invitation: () => ({ eventName: 'Coding Club', href: '/feedback/e/f' }),
+      today: '2026-12-08',
+    });
+  }
+  const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it('asks in place of the greeting, once a day', async () => {
+    const mascot = owed();
+    mascot.arrive();
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.inviting).toBe('offered');
+    expect(mascot.onStage).toBe(true);
+
+    mascot.postponeInvitation();
+    expect(mascot.onStage).toBe(false);
+    expect(mascot.bubble).toBeNull();
+
+    // Nor after a full load of the same tab.
+    for (const later of [mascot, owed()]) {
+      later.offerInvitation();
+      await after(GREETING_DELAY_MS);
+      expect(later.inviting).toBeNull();
+    }
+
+    mascot.openInvitation();
+    expect(mascot.inviting).toBe('asked');
+  });
+
+  it('welcomes a talent back before he asks', async () => {
+    const mascot = owed({ away: true });
+    mascot.arrive();
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.bubble).toMatchObject({ text: 'Te revoilà' });
+    expect(mascot.inviting).toBeNull();
+
+    await after(BUBBLE_MS + BETWEEN_LINES_MS);
+    expect(mascot.inviting).toBe('offered');
+  });
+
+  it('never comes to a page the talent has left', async () => {
+    const mascot = owed();
+    mascot.offerInvitation()();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.inviting).toBeNull();
+  });
+
+  it.each([{ asleep: false }, { asleep: true }])(
+    'waits for a celebration, and comes back after one that cut in: %o',
+    async ({ asleep }) => {
+      const mascot = owed({ asleep });
+      mascot.offerInvitation();
+      const first = mascot.enterStage();
+      await after(GREETING_DELAY_MS);
+      expect(mascot.inviting).toBeNull();
+      first();
+      expect(mascot.inviting).toBe('offered');
+
+      const second = mascot.enterStage();
+      expect(mascot.inviting).toBeNull();
+      second();
+      expect(mascot.inviting).toBe('offered');
+
+      mascot.postponeInvitation();
+      expect(mascot.onStage).toBe(false);
+      expect(mascot.asleep).toBe(asleep);
+      expect(mascot.state).toBe(asleep ? 'under' : 'awake');
+    },
+  );
+
+  it('drops his question for the talent: a badge clicked, a goodnight', async () => {
+    const mascot = owed();
+    mascot.openInvitation();
+    mascot.explain({
+      key: 'b',
+      moment: 'badgeEarned',
+      lines: [],
+      condition: 'Venir',
+      tokens: {},
+    });
+    expect(mascot.inviting).toBeNull();
+    expect(mascot.bubble).toMatchObject({ text: 'Venir' });
+
+    mascot.openInvitation();
+    mascot.setAsleep(true);
+    expect(mascot.onStage).toBe(false);
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+    expect(mascot.inviting).toBeNull();
   });
 });
