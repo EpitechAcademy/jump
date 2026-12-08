@@ -17,6 +17,11 @@
  * award is owed its announcement, as on the day it shipped (#556), and one
  * talent, who came on the anchor, has been told of theirs.
  *
+ * Feedback he asks for (#566) needs an event that ended in the last fourteen
+ * days with a form switched on, which the drawn events never carry: one stage
+ * that ended the day before the anchor holds an ordinary duck, one asleep, and
+ * the one with a level to celebrate first.
+ *
  * It runs after the levels, so the draws it takes move nothing before it.
  */
 
@@ -29,6 +34,10 @@ import type {
   MascotHair,
   MascotScarf,
 } from '../../../src/lib/domain/mascot';
+import { EVENT_CATEGORY } from '../catalog/eventCategories';
+import { EVENT_MODULES } from '../../../src/lib/domain/eventModules';
+import { STAGE_FORM_SLUG } from '../catalog/feedbackForms';
+import { SF_STATUSES, type TalentRef } from '../world';
 import type { Scenario } from './types';
 
 type Dressed = {
@@ -38,6 +47,8 @@ type Dressed = {
   scarf: MascotScarf;
   hair: MascotHair;
   asleep: boolean;
+  /** He has a stage just over to ask about (#566). */
+  asks?: boolean;
 };
 
 const DRESSED: readonly Dressed[] = [
@@ -48,6 +59,7 @@ const DRESSED: readonly Dressed[] = [
     scarf: 'red',
     hair: 'crest',
     asleep: false,
+    asks: true,
   },
   {
     nom: 'Canard Soleil',
@@ -64,6 +76,7 @@ const DRESSED: readonly Dressed[] = [
     scarf: 'orange',
     hair: 'beanie',
     asleep: true,
+    asks: true,
   },
   {
     nom: 'Canard Rose',
@@ -78,7 +91,7 @@ const DRESSED: readonly Dressed[] = [
 export const mascot: Scenario = {
   name: 'canard',
   summary:
-    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, un à qui il a déjà annoncé ses badges et un qui obtient un badge de série en venant.',
+    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, trois à qui il demande leur avis sur un stage qui vient de finir, un à qui il a déjà annoncé ses badges et un qui obtient un badge de série en venant.',
   run(world) {
     const { clock } = world.ctx;
     const campus = [...world.campuses.values()][0]!;
@@ -103,6 +116,24 @@ export const mascot: Scenario = {
       return talent;
     }
 
+    const asked = world.addEvent({
+      key: 'canard-avis',
+      titre: `${campus.name}-${clock.dateKey(clock.days(-2))}-StageAvis`,
+      publicName: 'Stage de troisième',
+      cohortNoun: 'stagiaire',
+      categoryKey: EVENT_CATEGORY.STAGE_TROISIEME,
+      campus,
+      days: [clock.days(-2), clock.days(-1)],
+      startMinutes: 10 * 60,
+      devActivated: true,
+      modules: [EVENT_MODULES.BILAN],
+      feedbackFormId: world.feedbackForms.get(STAGE_FORM_SLUG)?.id ?? null,
+    });
+    world.reserveEvent(asked);
+    /** Enrols a talent on it, with no draw taken. */
+    const askFeedbackOf = (talent: TalentRef) =>
+      world.enrol(asked, talent, { sfMemberStatus: SF_STATUSES.confirmed });
+
     for (const dressed of DRESSED) {
       const talent = dossierTalent(dressed.nom);
       Object.assign(world.talentRow(talent.id), {
@@ -112,6 +143,7 @@ export const mascot: Scenario = {
         mascotHair: dressed.hair,
         mascotAsleepAt: dressed.asleep ? clock.days(-2) : null,
       });
+      if (dressed.asks) askFeedbackOf(talent);
       accounts.push({
         role: 'talent (canard habillé)',
         email: talent.email,
@@ -119,6 +151,9 @@ export const mascot: Scenario = {
           dressed.name ? `canard « ${dressed.name} »` : 'canard « EpiDuck »',
           `lunettes ${dressed.glasses}, écharpe ${dressed.scarf}, coiffure ${dressed.hair}`,
           dressed.asleep ? 'endormi' : null,
+          dressed.asks
+            ? 'demande son avis sur un stage fini la veille, une fois ses badges annoncés'
+            : null,
         ]
           .filter(Boolean)
           .join(', '),
@@ -170,10 +205,11 @@ export const mascot: Scenario = {
     });
     grantReward(world, climber, 'ctf_shell_2026', 2600 - WELCOME_XP_BONUS);
     world.talentRow(climber.id).levelCelebratedXp = WELCOME_XP_BONUS;
+    askFeedbackOf(climber);
     accounts.push({
       role: 'talent (niveau à fêter)',
       email: climber.email,
-      note: '2 600 XP, niveau Maker pas encore fêté : la scène du canard à l’accueil',
+      note: '2 600 XP, niveau Maker pas encore fêté : la scène du canard à l’accueil, puis il demande son avis',
     });
 
     // Came on the anchor, a first day back after the last visit the dossier
@@ -211,6 +247,7 @@ export const mascot: Scenario = {
         'un canard endormi sur toutes les pages',
         'un palier de série remarqué à l’arrivée',
         'un niveau fêté sur la scène du canard',
+        'le canard qui demande un avis : éveillé, endormi, après une fête',
         'des badges déjà annoncés, quand ceux de tous les autres talents sont dus',
         'un badge de série obtenu à la visite, annoncé sur la scène du canard',
       ],
