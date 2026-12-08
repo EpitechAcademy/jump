@@ -2,9 +2,9 @@
   import Sun from '@lucide/svelte/icons/sun';
   import Moon from '@lucide/svelte/icons/moon';
   import SunMoon from '@lucide/svelte/icons/sun-moon';
-  import { Button } from '$lib/components/ui/button';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-  import * as Tooltip from '$lib/components/ui/tooltip';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
   import { setMode, mode, userPrefersMode } from 'mode-watcher';
 </script>
 
@@ -44,13 +44,13 @@
         </DropdownMenu.Trigger>
         <DropdownMenu.Content align="end">
           <DropdownMenu.Item onclick={() => setMode('light')}>
-            <Sun class="mr-2 h-4 w-4" /> Light
+            <Sun class="mr-2 h-4 w-4" /> Clair
           </DropdownMenu.Item>
           <DropdownMenu.Item onclick={() => setMode('dark')}>
-            <Moon class="mr-2 h-4 w-4" /> Dark
+            <Moon class="mr-2 h-4 w-4" /> Sombre
           </DropdownMenu.Item>
           <DropdownMenu.Item onclick={() => setMode('system')}>
-            <SunMoon class="mr-2 h-4 w-4" /> System
+            <SunMoon class="mr-2 h-4 w-4" /> Système
           </DropdownMenu.Item>
         </DropdownMenu.Content>
       </DropdownMenu.Root>

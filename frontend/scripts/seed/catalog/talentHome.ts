@@ -1,49 +1,71 @@
 /**
- * What the first three campuses put on their talents' home: « le mot du
- * campus » and the event they invite talents to sign up for.
+ * What every campus puts on its talents' home: « le mot du campus », the
+ * standing invitation, and, on some, an event it points at.
  *
- * Placed, never drawn, and on the three campuses every profile has, so each
- * state the home has to render exists even in CI:
+ * Production keeps a standing invitation on every campus all year (« Les
+ * Ateliers TECH », the link to the campus's own agenda), and most campuses
+ * point at an upcoming event of their own on top of it. So the hero is never
+ * empty for a talent who belongs to a campus, and the dataset holds the same
+ * shape on every campus of every profile (#547):
  *
- *   - Paris writes both, the highlight with an animated picture (stored with
- *     its still), so a talent there sees the note in Actualités and the
- *     invitation leading the home's hero on a day without an activity (the
- *     picture is a key without bytes, since the generator stores the bytes of
- *     the activities' pictures only (`storage.ts`), so the hero's fallback is
- *     what shows);
- *   - Marseille writes a note and put forward an event whose day has passed,
- *     which the home must no longer show and `config_talent_home` must report
- *     as no longer shown. Its picture is a still, the case of a picture with no
- *     still of its own. With nothing open to lead its hero, it is a campus the
- *     club's regulars can carry an activity on at home from;
- *   - Lyon writes an invitation with no day, the shape most campuses actually
- *     put forward (« toute l'année »): its hero shows no day and never retires
- *     it.
+ *   - every campus writes a note and keeps the standing invitation, with its
+ *     picture (`invitationFor`, `noteFor`). A campus that points at nothing
+ *     falls back to it, and so does one whose event has passed, which is what
+ *     a dataset opened weeks after its anchor shows;
+ *   - Paris writes its own note and invitation, with an animated picture
+ *     (stored with its still), and points at an upcoming camp of its own
+ *     (`HIGHLIGHTED_EVENT`, created by `campusHome`, which has the events);
+ *   - Marseille still points at an open day that has since taken place
+ *     (`PAST_HIGHLIGHTED_EVENT`): the home no longer shows it, its invitation
+ *     leads instead, and `config_talent_home` says why;
+ *   - Lyon points at nothing (`UNPOINTED_CAMPUS`), the campus that has planned
+ *     nothing yet, and words its invitation its own way, with its own button
+ *     label and a portrait picture;
+ *   - every other campus points at the next event it can invite to: the one
+ *     an earlier scenario placed there (the club's next session, on its
+ *     campus), or else its next Coding Club (`NEXT_CLUB`), the shape most
+ *     campuses carry through the year.
  *
- * The sign-up links point at `.invalid` (RFC 2606), for the reason
+ * The pictures are keys without bytes, since the generator stores the bytes
+ * of the activities' pictures only (`storage.ts`), so the hero's fallback is
+ * what shows. The links point at `.invalid` (RFC 2606), for the reason
  * `catalog/workshops.ts` gives: a validation environment must not send anybody
  * to a live form.
  */
 
-export type HighlightSpec = {
+import { slug } from '../ids';
+
+/** A campus's generic invitation, as `write_talent_home_highlight` stores it. */
+export type InvitationSpec = {
   readonly title: string;
-  readonly summary: string;
-  /**
-   * Days from the anchor. Negative is an event already past; null is an
-   * invitation that has no day.
-   */
-  readonly dayOffset: number | null;
+  readonly text: string;
   readonly url: string;
-  /** Its picture as copied, or null for a highlight without one. */
+  /** Null for the mockup's « Je m'inscris ». */
+  readonly buttonLabel: string | null;
+  /** Its picture as copied. */
   readonly image: {
+    /** The address it was copied from, as `config_talent_home` hands it back. */
+    readonly sourceUrl: string;
     readonly width: number;
     readonly height: number;
     /** An animated GIF, stored with its first frame as a still. */
     readonly animated: boolean;
-  } | null;
+  };
 };
 
-export const TALENT_HOME_NOTES: Readonly<Record<string, string>> = {
+/** The campus as a link writes it: `La Réunion` is `la-reunion`. */
+function urlSlug(campusName: string): string {
+  return slug(campusName).replace(/_/g, '-');
+}
+
+/** The note a campus writes when it has nothing of its own to say. */
+const STANDING_NOTE = [
+  '## La référence de la tech depuis 1999',
+  '',
+  'Depuis plus de 25 ans, Epitech forme les experts du numérique grâce à une pédagogie par projets : on apprend en construisant, en équipe. [Lire l’article](https://www.epitech.invalid/classement-2026)',
+].join('\n');
+
+const OWN_NOTES: Readonly<Record<string, string>> = {
   Paris: [
     '## Bonne rentrée avec Epitech Paris !',
     '',
@@ -61,10 +83,12 @@ export const TALENT_HOME_NOTES: Readonly<Record<string, string>> = {
     '',
     'Une question ? [Écris-nous](mailto:paris@epitech.invalid).',
   ].join('\n'),
-  Marseille: [
-    'Bienvenue sur ton espace ! Les prochaines dates des Coding Clubs arrivent très vite : en attendant, entraîne ton cerveau chaque jour, directement depuis ton accueil.',
-  ].join('\n'),
 };
+
+/** « Le mot du campus », every campus's: its own words, or the standing note. */
+export function noteFor(campusName: string): string {
+  return OWN_NOTES[campusName] ?? STANDING_NOTE;
+}
 
 /**
  * The copies of the pictures each note names, by the address the note writes,
@@ -99,40 +123,97 @@ export const TALENT_HOME_NOTE_IMAGES: Readonly<
   ],
 };
 
-export const TALENT_HOME_HIGHLIGHTS: Readonly<Record<string, HighlightSpec>> = {
+const OWN_INVITATIONS: Readonly<Record<string, InvitationSpec>> = {
   Paris: {
-    title: 'Recode le jeu Snake en JS',
-    summary:
-      'Deux heures pour coder ton propre Snake avec des étudiants Epitech, sans rien avoir installé avant. Viens avec un ami, on fournit les ordinateurs.',
-    dayOffset: 9,
-    url: 'https://www.epitech.invalid/inscription-atelier-programmation-informatique/?CampaignId=sd-snake',
-    image: { width: 1280, height: 720, animated: true },
-  },
-  Marseille: {
-    title: 'Journée portes ouvertes',
-    summary:
-      'Visite le campus, rencontre les étudiants et découvre les projets de première année.',
-    dayOffset: -4,
-    url: 'https://www.epitech.invalid/journees-portes-ouvertes/?CampaignId=sd-jpo',
-    image: { width: 1080, height: 1350, animated: false },
+    title: 'Les Ateliers TECH',
+    text: 'Toute l’année, Epitech Paris organise des ateliers gratuits : IA, code, robotique, cybersécurité. Pour y participer, rien de plus simple : inscris-toi !',
+    url: 'https://www.epitech.invalid/agenda-paris',
+    buttonLabel: null,
+    image: {
+      sourceUrl: 'https://assets.seed.invalid/talent-home/paris.gif',
+      width: 1280,
+      height: 720,
+      animated: true,
+    },
   },
   Lyon: {
     title: 'Les ateliers de la tech',
-    summary:
-      'Toute l’année, Epitech organise des ateliers gratuits : IA, code, robotique, cybersécurité. Pour y participer, inscris-toi !',
-    dayOffset: null,
-    url: 'https://www.epitech.invalid/agenda',
-    image: null,
+    text: 'Toute l’année, Epitech organise des ateliers gratuits : IA, code, robotique, cybersécurité. Pour y participer, inscris-toi !',
+    url: 'https://www.epitech.invalid/agenda-lyon',
+    buttonLabel: 'Voir l’agenda',
+    image: {
+      sourceUrl: 'https://assets.seed.invalid/talent-home/lyon.png',
+      width: 1080,
+      height: 1350,
+      animated: false,
+    },
   },
 };
 
 /**
- * The campuses whose highlight the home still shows on the anchor day: an
- * undated invitation always, a dated one until its day has passed. Its hero
- * leads with it for every talent of the campus with no activity that day.
+ * Every campus's standing invitation: its own words, or production's, which
+ * every campus carried in November 2026 with a link to its own agenda and one
+ * shared picture.
  */
-export const OPEN_HIGHLIGHT_CAMPUSES: ReadonlySet<string> = new Set(
-  Object.entries(TALENT_HOME_HIGHLIGHTS)
-    .filter(([, { dayOffset }]) => dayOffset === null || dayOffset >= 0)
-    .map(([campus]) => campus),
-);
+export function invitationFor(campusName: string): InvitationSpec {
+  return (
+    OWN_INVITATIONS[campusName] ?? {
+      title: 'Les Ateliers TECH',
+      text: 'Toute l’année, Epitech organise des ateliers GRATUITS : IA, code, robotique, cybersécurité. Pour y participer, rien de plus simple : inscris-toi !',
+      url: `https://www.epitech.invalid/agenda-${urlSlug(campusName)}`,
+      buttonLabel: null,
+      image: {
+        sourceUrl: 'https://assets.seed.invalid/talent-home/ateliers-tech.jpg',
+        width: 1280,
+        height: 720,
+        animated: false,
+      },
+    }
+  );
+}
+
+/**
+ * The event a campus points at: a camp of its own a little after the anchor,
+ * with its sign-up form, invited to until the end of its first day.
+ */
+export const HIGHLIGHTED_EVENT = {
+  campus: 'Paris',
+  dayOffset: 9,
+  days: 4,
+  publicName: 'Halloween Camp',
+  signupUrl:
+    'https://www.epitech.invalid/inscription-camp/?CampaignId=sd-halloween',
+} as const;
+
+/**
+ * An event a campus pointed at while it was still to come, and which has since
+ * started: the pointer stays until somebody rewrites it, and shows nothing, so
+ * the campus's standing invitation leads its hero.
+ */
+export const PAST_HIGHLIGHTED_EVENT = {
+  campus: 'Marseille',
+  dayOffset: -4,
+  days: 1,
+  publicName: 'Journée portes ouvertes',
+  signupUrl:
+    'https://www.epitech.invalid/journees-portes-ouvertes/?CampaignId=sd-jpo',
+} as const;
+
+/** The campus that points at nothing: its talents see its invitation alone. */
+export const UNPOINTED_CAMPUS = 'Lyon';
+
+/**
+ * What every other campus points at when no scenario placed an event it can
+ * invite to: its next Coding Club, a session of its own a week or two after
+ * the anchor, with its sign-up form. The day moves by one per campus, so the
+ * campuses do not all meet on the same date.
+ */
+export const NEXT_CLUB = {
+  firstOffset: 6,
+  spread: 8,
+  startMinutes: 14 * 60,
+} as const;
+
+export function nextClubSignupUrl(campusName: string): string {
+  return `https://www.epitech.invalid/inscription-coding-club/?CampaignId=sd-club-${urlSlug(campusName)}`;
+}

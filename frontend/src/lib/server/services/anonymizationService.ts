@@ -1,21 +1,24 @@
 import { Prisma } from '@prisma/client';
 import { recomputeAttendance } from './attendance';
-import { prisma } from '$lib/server/db';
-import { findUnreferencedParentAccount } from '$lib/server/services/parentAccount';
+import { prisma } from '#lib/server/db.ts';
+import { findUnreferencedParentAccount } from '#lib/server/services/parentAccount.ts';
 import {
   clearLegacyDocumentKeys,
   deleteDocumentObjects,
   documentKeysOf,
   TALENT_DOCUMENT_KEYS_SELECT,
-} from '$lib/server/services/onboardingDocuments';
-import { DATA_RETENTION_MONTHS } from '$lib/domain/retention';
+} from '#lib/server/services/onboardingDocuments.ts';
+import { DATA_RETENTION_MONTHS } from '#lib/domain/retention.ts';
 import {
   clearGuardianActs,
   clearOnboardingTimestamps,
   clearTalentOnboardingArtifacts,
-} from '$lib/domain/talentOnboarding';
-import { clearGuardianContacts, guardianEmailsOf } from '$lib/domain/contact';
-import { clearSignInStreak } from '$lib/server/services/signInStreak';
+} from '#lib/domain/talentOnboarding.ts';
+import {
+  clearGuardianContacts,
+  guardianEmailsOf,
+} from '#lib/domain/contact.ts';
+import { clearSignInStreak } from '#lib/server/services/signInStreak.ts';
 
 /**
  * The single GDPR-erasure primitive. Clears a talent's PII in place rather than
@@ -33,8 +36,9 @@ import { clearSignInStreak } from '$lib/server/services/signInStreak';
  * erasure, and with them the talent's `firstLoginAt` / `lastActiveAt`: the
  * retention figures read them (the "connected" count of the cohort profile, the
  * population of feature usage), and with the name gone they identify nobody.
- * The run of consecutive days (`streakDays` / `streakLastDay`) is not kept: no
- * figure reads it, only the badges of the talent being erased.
+ * The run of consecutive days (`streakDays` / `streakLastDay` /
+ * `streakPreviousDay`) is not kept: no figure reads it, only the badges and
+ * the duck's greeting of the talent being erased.
  *
  * What it does to each table and each `Talent` column is classified, with the
  * reason, in `talentScopedData.integration.test.ts`, which fails on a table or a
@@ -142,6 +146,10 @@ export async function anonymizeTalent(
       // The run of consecutive days feeds only this talent's own badges, so it
       // goes with them.
       ...clearSignInStreak(),
+      // The name the talent gave their EpiDuck: typed by a minor, it can be
+      // their own nickname. The accessories and the sleep stay, a cosmetic
+      // preference that names nobody.
+      mascotName: null,
       niveau: null,
     },
   });
@@ -229,6 +237,10 @@ export async function anonymizeTalent(
   await tx.broadcastRecipient.deleteMany({
     where: { OR: [{ talentId }, { parentOfTalentId: talentId }] },
   });
+  // Badge_Award: the badges the talent earned go with the account (#448). Not
+  // kept beside the activity above: a collection is the talent's own, shown to
+  // nobody else, and no figure counts it.
+  await tx.badge_Award.deleteMany({ where: { talentId } });
   // Sync_Error: what the Salesforce sync could not do for this person. A login
   // error points at the talent; a nameless-contact error has no talent to point
   // at and carries the contact's Salesforce id, name and address instead, so it

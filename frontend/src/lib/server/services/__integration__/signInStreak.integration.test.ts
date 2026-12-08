@@ -16,10 +16,10 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { prisma } from '$lib/server/db';
-import { recordSignInDay } from '$lib/server/services/signInStreak';
-import { anonymizeTalent } from '$lib/server/services/anonymizationService';
-import { dateKeyToDbDate, dbDateToKey } from '$lib/domain/eventPresence';
+import { prisma } from '#lib/server/db.ts';
+import { recordSignInDay } from '#lib/server/services/signInStreak.ts';
+import { anonymizeTalent } from '#lib/server/services/anonymizationService.ts';
+import { dateKeyToDbDate, dbDateToKey } from '#lib/domain/eventPresence.ts';
 import { assertTestDatabase } from './testDatabase';
 
 const stamp = Date.now();
@@ -51,6 +51,14 @@ async function streakOf(id: string) {
     days: row.streakDays,
     lastDay: row.streakLastDay && dbDateToKey(row.streakLastDay),
   };
+}
+
+async function previousDayOf(id: string) {
+  const row = await prisma.talent.findUniqueOrThrow({
+    where: { id },
+    select: { streakPreviousDay: true },
+  });
+  return row.streakPreviousDay && dbDateToKey(row.streakPreviousDay);
 }
 
 beforeAll(() => {
@@ -99,6 +107,22 @@ describe('recordSignInDay', () => {
       days: 5,
       lastDay: '2026-10-27',
     });
+  });
+
+  it('keeps the day it moves past, through every later visit of the day', async () => {
+    // Three weeks away: the first request of the day may be one a guard
+    // redirects, and the page that greets loads the row after it. EpiDuck's
+    // welcome back reads this day, so it must survive the day's other visits.
+    const talent = await talentWith(3, '2026-10-06');
+    await recordSignInDay(talent, 'Europe/Paris', NOW);
+    // Loaded before the first write, as a request in flight has it: had the
+    // guard let it through, it would move today into the previous day.
+    await recordSignInDay(talent, 'Europe/Paris', NOW);
+    expect(await streakOf(talent.id)).toEqual({
+      days: 1,
+      lastDay: '2026-10-27',
+    });
+    expect(await previousDayOf(talent.id)).toBe('2026-10-06');
   });
 
   it('counts a day once when its first requests arrive together', async () => {

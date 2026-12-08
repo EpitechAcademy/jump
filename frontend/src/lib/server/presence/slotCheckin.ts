@@ -1,13 +1,13 @@
 import { error } from '@sveltejs/kit';
-import { loadEventOr404 } from '$lib/server/services/stageContext';
-import { EVENT_MODULES } from '$lib/domain/eventModules';
+import { loadEventOr404 } from '#lib/server/services/stageContext.ts';
+import { EVENT_MODULES } from '#lib/domain/eventModules.ts';
 import {
   PRESENCE_SLOTS,
-  isPresenceSlot,
+  presenceSlotOf,
   dateKeyToDbDate,
   type PresenceSlot,
-} from '$lib/domain/eventPresence';
-import { eventDisplayName } from '$lib/domain/event';
+} from '#lib/domain/eventPresence.ts';
+import { eventDisplayName } from '#lib/domain/event.ts';
 import { mintCheckinToken, buildCheckinLink } from './checkinToken';
 
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -48,15 +48,14 @@ export async function resolveSlotCheckinLink(opts: {
     opts.campusId,
     EVENT_MODULES.EMARGEMENT,
   );
-  if (!isPresenceSlot(event, opts.timezone, opts.day, slot)) {
-    throw error(400, "Ce créneau n'appartient pas à l'événement.");
-  }
+  const at = presenceSlotOf(event, opts.timezone, opts.day, slot);
+  if (!at) throw error(400, "Ce créneau n'appartient pas à l'événement.");
 
   const expiresAt = new Date(
-    dateKeyToDbDate(opts.day).getTime() + 2 * 86_400_000,
+    dateKeyToDbDate(at.day).getTime() + 2 * 86_400_000,
   );
   const token = await mintCheckinToken(
-    { eventId: event.id, day: opts.day, slot },
+    { eventId: at.eventId, day: at.day, slot: at.slot },
     expiresAt,
   );
 

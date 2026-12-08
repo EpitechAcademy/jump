@@ -160,7 +160,7 @@ model StaffProfile {
   // impersonate) is rerouted here instead of the shared `*_DEV_RECIPIENTS`
   // list, so each tester only receives their own traffic. Empty = fall back to
   // the env list. Inert in prod (the env gate is off). See
-  // `$lib/server/{email,sms}/dev-redirect.ts`.
+  // `#lib/server/{email,sms}/dev-redirect.ts`.
   devRedirectEmails        String[]   @default([])
   devRedirectPhones        String[]   @default([])
   // High-water mark for this admin's bulk onboarding-PDF archival: set each time
@@ -366,7 +366,13 @@ model Talent {
   /// day does not lower it: nothing writes without a visit, so the run restarts
   /// at 1 on the next one. The best run is not kept.
   ///
-  /// Two values and no history, on purpose. "Facts are rows" does not apply
+  /// `streakPreviousDay` is the visit day `streakLastDay` held before the
+  /// first visit of that day moved it, null before a second day: so "the day
+  /// of the visit before today" stays readable all day long, including after
+  /// a request a guard redirected, which counts the day before any page
+  /// renders. EpiDuck's welcome back reads it (`greetingFor`).
+  ///
+  /// Three values and no history, on purpose. "Facts are rows" does not apply
   /// here: a row per day would be the connection log of a minor, which no
   /// figure needs. Nor is it usage tracking: that one runs without consent
   /// because it cannot tell who the talent is, and a badge has to, so the two
@@ -375,12 +381,35 @@ model Talent {
   /// and the reset to import.
   streakDays                  Int                  @default(0)
   streakLastDay               DateTime?            @db.Date
-  /// When this talent objected to usage measurement (RGPD art. 21). Set, and the
-  /// recorder writes nothing for them. Null means no objection, which is the
-  /// default: the basis is legitimate interest, not consent, so measurement runs
-  /// until it is refused. Objection is per person and permanent until cleared.
+  streakPreviousDay           DateTime?            @db.Date
+  /// When this talent objected to usage measurement (RGPD art. 21). Set, and
+  /// nothing measures them: the recorder writes nothing and the browser sends
+  /// nothing to Umami (`objectedToUsageMeasurement`). Null means no objection,
+  /// which is the default: the basis is legitimate interest, not consent, so
+  /// measurement runs until it is refused. Objection is per person and permanent
+  /// until cleared.
   usageAnalyticsOptOutAt      DateTime?
   welcomeSeenAt               DateTime?
+  /// The talent's EpiDuck (#539): the name they gave it and its three
+  /// accessories, which every talent page draws in its header and the
+  /// questionnaires host their chat with. Null name means the default
+  /// (`MASCOT_DEFAULT_NAME`). Written only by the talent, in their settings, and
+  /// never returned by the admin API: a name a minor typed can be their own.
+  mascotName                  String?              @db.VarChar(24)
+  mascotGlasses               Mascot_Glasses       @default(none)
+  mascotScarf                 Mascot_Scarf         @default(none)
+  mascotHair                  Mascot_Hair          @default(tuft)
+  /// When the talent put their duck to sleep, null while it is awake. A
+  /// preference, so it is stored rather than kept per tab: the duck stays
+  /// asleep on every page and every device until the talent wakes it.
+  mascotAsleepAt              DateTime?
+  /// The XP total at which the talent's level was last celebrated (#540): the
+  /// duck throws the level scene when `computeLevel(xp)` is above the level of
+  /// this total, and acknowledging it raises this to the total shown. It only
+  /// rises, as `Workshop_Participation.xpCelebrated` does, so XP taken back
+  /// and earned again never replay a level. A level itself is still derived,
+  /// never stored: this records what the talent was shown.
+  levelCelebratedXp           Int                  @default(0)
   /// When `anonymizeTalent` erased this talent, stamped once and never cleared.
   /// The fact that says "erased", so no reader has to infer it from the
   /// placeholder name the scrub writes. It is what a CTFd instance is answered
@@ -412,6 +441,7 @@ model Talent {
   notes               Note_TalentNote[]
   workshopEntries     Workshop_Participation[]
   syncError           Sync_Error?
+  badges              Badge_Award[]
 
   @@index([xp])
   @@index([schoolId])
@@ -776,7 +806,7 @@ model Campus {
 }
 
 /// « Le mot du campus »: free text a campus puts on its talents' home, in the
-/// Actualités card. Authored over the admin API (`write_talent_home_note`), so
+/// Actualité card. Authored over the admin API (`write_talent_home_note`), so
 /// current state, one row per campus, and no row means no note. Who wrote it
 /// and what it said before is in `AdminApi_Call`, which is why there is no
 /// `updatedBy` here.
@@ -820,40 +850,57 @@ model TalentHome_NoteImage {
   @@unique([campusId, sourceUrl])
 }
 
-/// The one event a campus invites its talents to sign up for, with a link to an
-/// outside sign-up form. The talent home's blue hero leads with it on a day the
-/// talent has no activity, and leaves the day of an activity to that activity
-/// (`pickHomeHero`). Chosen by hand per campus (`write_talent_home_highlight`), never derived from
-/// Salesforce: a JPO or a camp is not something the talent is enrolled in yet.
+/// What one campus puts forward on its talents' home (#501): an event of its
+/// own, and a generic invitation, each optional. The talent home's blue hero
+/// (`pickHomeHero`) invites a talent to the event while it is open (until the
+/// end of its first day on the campus clock) and the talent is not enrolled in
+/// it; an enrolled talent is told « Tu es inscrit » instead, from their own
+/// enrolment. Once the event is over, or for a campus that has planned none,
+/// the generic invitation (« Les Ateliers TECH, toute l'année ») is the
+/// standing fallback. Chosen by hand per campus (`write_talent_home_highlight`),
+/// never derived from Salesforce.
 ///
-/// Its own table rather than columns beside the note, so a half-written
-/// highlight cannot exist: a row has its title, its text and its link, or is
-/// not there.
+/// The event's words are its own (`EventConfig_Hero`, stage `invitation`) and
+/// so is its sign-up form (`Event.signupUrl`): « on t'invite à un événement »,
+/// so what invites to it is written once, on it. This row only points at it.
+///
+/// Its own table rather than columns beside the note, since the note and what
+/// the campus puts forward are separate entities with separate writes.
 model TalentHome_Highlight {
-  campusId  String    @id
-  title     String
-  summary   String
-  /// The event's calendar day, shown on the hero. The reader stops showing the
-  /// highlight once that day has passed on the campus clock, so a camp's
-  /// invitation does not outlive the camp. Null for an invitation that has no
-  /// day (« les ateliers de la tech, toute l'année »): no day is shown, and it
-  /// stays until it is rewritten or removed. One column for both, because a
-  /// day hidden from the talent that still retired the hero would be a rule
-  /// nobody could see.
-  date      DateTime? @db.Date
+  campusId    String   @id
+  /// The event the campus puts forward. Not bound to the campus by a composite
+  /// key: the event's campus is checked by the write and again by every reader,
+  /// because Salesforce does move a campaign to another campus and a composite
+  /// key would cascade that move into this row's own primary key. SetNull, so
+  /// the generic invitation outlives an event Salesforce deletes; a row left
+  /// with neither is shown as nothing, and the next write on it deletes it.
+  eventId     String?
+  /// The generic invitation: its title, its text and its sign-up link, all
+  /// three or none (`TalentHome_Highlight_invitation_whole`, hand-written in
+  /// the migration), since an invitation with no link invites to nothing.
+  /// The limits are the hero's own (`HERO_TITLE_MAX`, `HERO_TEXT_MAX`).
+  title       String?
+  text        String?
   /// The sign-up form, https only.
-  url       String
-  updatedAt DateTime  @updatedAt
+  url         String?
+  /// The invitation's button, when « Je m'inscris » does not fit
+  /// (`HERO_BUTTON_MAX`). Null shows the default.
+  buttonLabel String?
+  updatedAt   DateTime @updatedAt
 
   campus Campus                     @relation(fields: [campusId], references: [id], onDelete: Cascade)
+  event  Event?                     @relation(fields: [eventId], references: [id], onDelete: SetNull)
   image  TalentHome_HighlightImage?
+
+  @@index([eventId])
 }
 
-/// The optional picture of a highlighted event, given as an https address and
-/// COPIED into storage, never linked to (`$lib/server/images/remote.ts`, the
-/// circuit an activity's cover uses). A child row rather than nullable columns
-/// on the highlight, so it can never hold half an image, and it goes with its
-/// highlight.
+/// The optional picture of a campus's generic invitation, given as an https
+/// address and COPIED into storage, never linked to
+/// (`#lib/server/images/remote.ts`, the circuit an activity's cover uses). A
+/// child row rather than nullable columns on the highlight, so it can never
+/// hold half an image, and it goes with the invitation: the event a campus
+/// points at shows its own picture (`EventConfig_HeroImage`).
 model TalentHome_HighlightImage {
   campusId    String @id
   /// The address it was copied from, handed back by `config_talent_home` so
@@ -967,12 +1014,19 @@ model Event {
   // reason as the certificate: nothing deletes a template through the app, so a
   // hand-deletion should fail loudly rather than silently empty every grid.
   closingTemplateId String?
+  // The event's own sign-up form, https only: where the talent home's « Je
+  // m'inscris » leads when a campus puts this event forward (#501). Jump-owned
+  // and typed over the admin API; the Salesforce sync never writes it, so a
+  // campaign update cannot clobber it. Null = no sign-up link yet, and a campus
+  // cannot put the event forward until it has one.
+  signupUrl         String?
   externalId        String?   @unique
-  // Explicit admin gate for the dev workspace, decoupled from modules: an event
-  // appears in the dev sidebar/switcher only once an admin activates it here.
-  // `null` = not yet validated (hidden, even when its modules are pre-configured).
-  // Modules decide WHICH surfaces show; this decides WHETHER the event shows at
-  // all. Set on activate, cleared on deactivate.
+  // Explicit admin gate, decoupled from modules: anyone but an admin is shown an
+  // event (the dev workspace, its talents, their parents) only once an admin
+  // activates it here (`shownEventWhere`, #516). `null` = not yet validated
+  // (hidden everywhere but the admin space, even when its modules are
+  // pre-configured). Modules decide WHICH dev surfaces show; this decides
+  // WHETHER the event shows at all. Set on activate, cleared on deactivate.
   devActivatedAt    DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -995,8 +1049,12 @@ model Event {
   modules             EventConfig_Module[]
   shownStatuses       EventConfig_ShownStatus[]
   workshops           EventConfig_Workshop[]
+  heroes              EventConfig_Hero[]
+  /// The campuses that put this event forward on their talents' home.
+  highlightedBy       TalentHome_Highlight[]
   workshopEntries     Workshop_Participation[]
   syncPruneHold       Sync_PruneHold?
+  badgeRules          Badge_RuleEvent[]
 
   /// Not a second identity - `id` alone is already unique. It exists so the rows
   /// that denormalise `campusId` for one-hop campus scoping can reference the
@@ -1085,12 +1143,18 @@ model EventConfig_Category {
   key        String    @id
   label      String    @unique
   color      String
+  /// An « événement clé »: a format that weighs in a journey (every stage de
+  /// seconde), marked by a star in the talent's parcours (#445). A property of
+  /// the kind, not of one edition, so a new campaign Salesforce syncs needs no
+  /// flag of its own. Display only, like the colour.
+  keyEvent   Boolean   @default(false)
   archivedAt DateTime?
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  events    Event[]
-  templates EventConfig_Template[]
+  events     Event[]
+  templates  EventConfig_Template[]
+  badgeRules Badge_RuleCategory[]
 }
 
 // A reusable, named event-configuration preset (global), created by staff from
@@ -1409,8 +1473,8 @@ model Feedback_Form {
 
   allowsAuthenticatedAccess Boolean @default(true)
   allowsPublicAccess        Boolean @default(false)
-  // The form(s) the talent dashboard nudges past the feedback deadline. Replaces
-  // the old hardcoded STAGE_FORM_ID coupling.
+  // The talent's duck asks for this form (#566), about the last event they
+  // lived, until fourteen days after it (`eventToAskAbout`).
   dashboardNudge            Boolean @default(false)
 
   // Closing bot line emitted once the conversation ends (interpolated, e.g.
@@ -2065,7 +2129,7 @@ enum Sync_ErrorKind {
 /// reopened in silence, so an empty queue did not mean nothing was wrong.
 ///
 /// Only the cause is stored. What it means for the talent, who holds the
-/// address, and who can fix it are derived when read (`$lib/domain/syncError`),
+/// address, and who can fix it are derived when read (`#lib/domain/syncError`),
 /// so they describe the state now rather than the state at the failure.
 ///
 /// Two shapes, held by a CHECK in the migration. A login error belongs to a
@@ -2321,7 +2385,7 @@ model MessageTemplate {
 /// MessageTemplate. Resolved at send time by `sendActionEmail`. When no
 /// row exists for an action, the email is silently skipped (the admin API's
 /// `config_email_actions` reports it). Action keys live in
-/// `$lib/domain/emailActions.ts`.
+/// `#lib/domain/emailActions.ts`.
 model EmailActionMapping {
   actionKey  String   @id
   templateId String
@@ -2507,6 +2571,13 @@ model MinigameAttempt {
   // in the finish callback, the same way xpAwarded is, from the attempt's rank
   // against the board at that moment, so a retried callback can't double-pay.
   rankXpAwarded Int?
+  // The run's 1-based place on its campus board the moment it finished, the
+  // place `rankXpAwarded` is priced from, kept whatever it pays. Never revised:
+  // a talent overtaken later in the day keeps the place they finished at, which
+  // is what « premier au jeu du jour » means for a badge (#448). Null on an
+  // invalid run, and on runs finished before it was stored beyond the podium,
+  // whose places the migration recovered from their bonus.
+  rankAtFinish  Int?
   // One-shot float gate for the rank bonus, mirroring xpSeenAt. The play page
   // floats only the base finish reward, so the rank bonus is celebrated on the
   // next dashboard visit, independently of the finish float.
@@ -2748,7 +2819,7 @@ enum WorkshopCoverKind {
 /// address and COPIED into Jump's storage rather than linked to: a minor's
 /// browser fetches nothing from another host (DESIGN.md, avatars), and the
 /// dashboard must not break the day that host moves a file
-/// (`$lib/server/images/remote.ts`).
+/// (`#lib/server/images/remote.ts`).
 ///
 /// A row exists only for a picture that was actually copied, so a cover never
 /// holds half an image; an activity with none stands on its label alone.
@@ -2796,6 +2867,7 @@ model Workshop_Domain {
   updatedAt  DateTime  @updatedAt
 
   activities Workshop_ActivityDomain[]
+  badgeRules Badge_RuleDomain[]
 }
 
 /// A subject in a domain. A pure junction: a subject has several domains and a
@@ -2828,7 +2900,18 @@ model EventConfig_Workshop {
   /// does not fit the format. Copies `Closing_TemplateQuestion.labelOverride`: the
   /// wording may follow the event, the identity never moves.
   labelOverride String?
-  createdAt     DateTime @default(now())
+  /// The one campus day of the event this activity is offered on, when it is
+  /// not offered for the whole event: a stage de seconde gives each morning or
+  /// day its own subjects to choose from. Null offers it on every day of the
+  /// event, as before. A day is a moment, not a gate: the talent home's hero
+  /// puts forward what is offered NOW, while an activity of another moment of
+  /// a running event stays enterable from the list of activities.
+  day           DateTime?     @db.Date
+  /// The half-day of `day` it is offered on (morning before 13:00 on the campus
+  /// clock, afternoon from it, `AFTERNOON_START_MINUTES`). Null offers it the
+  /// whole day. Only with a day: a `CHECK` refuses a half-day without one.
+  slot          PresenceSlot?
+  createdAt     DateTime      @default(now())
 
   event    Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
   /// Restrict, like `Event.diplomaTemplateId`: deleting a catalogue row events
@@ -2837,6 +2920,71 @@ model EventConfig_Workshop {
 
   @@id([eventId, activityId])
   @@index([activityId])
+}
+
+/// The three moments of an event on a talent's home, each with its own words
+/// (#501): `invitation` asks a talent who is not enrolled to sign up, `enrolled`
+/// tells one who is that they are expected, `live` heads the subjects offered
+/// while it runs.
+enum EventConfig_HeroStage {
+  invitation
+  enrolled
+  live
+}
+
+/// What one event says on the talent home's blue hero at one stage: its title,
+/// its text and its button's label, each optional. The PO asked for every stage
+/// to be written per event (call of 13/10/2026: « on t'invite à un événement,
+/// pas à une activité », and a button label is a marketing choice), so the words
+/// belong to the event and not to the subjects it offers. A field left null shows
+/// the 2027 mockup's own words (`heroCopy` in `domain/eventHero.ts`), so an event
+/// nobody wrote for still reads as the mockup does. The limits that keep the
+/// hero's layout are the writer's (`HERO_*_MAX`), not the column's.
+///
+/// One row per written stage, and none for a stage left to its defaults: the
+/// writer deletes a row that ends up holding nothing, picture included.
+model EventConfig_Hero {
+  eventId     String
+  stage       EventConfig_HeroStage
+  title       String?
+  text        String?
+  buttonLabel String?
+  updatedAt   DateTime              @updatedAt
+
+  event Event                  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  image EventConfig_HeroImage?
+
+  @@id([eventId, stage])
+}
+
+/// The picture of one stage of an event's hero, given as an https address and
+/// COPIED into storage, never linked to (`#lib/server/images/remote.ts`, the
+/// circuit the highlight's picture uses): a minor's browser fetches nothing from
+/// another host. Only the two stages before the event have one, as the mockup
+/// draws it (a CHECK in the migration says so); without it the hero draws the
+/// event's own visual. A child row rather than columns on the stage, so it can
+/// never hold half an image, and it goes with its stage.
+model EventConfig_HeroImage {
+  eventId     String
+  stage       EventConfig_HeroStage
+  /// The address it was copied from, handed back by `config_event_detail` so the
+  /// admin can restate the stage. A write restating it keeps this copy rather
+  /// than downloading it again (`replacePictures`).
+  sourceUrl   String
+  /// Storage key, `event-hero/<eventId>/<stage>-<writeId>.<ext>`: minted by the
+  /// write that copied it, so only the write that replaces it deletes it.
+  key         String                @unique
+  /// For an animated GIF, its first frame as a WebP, what a talent who asked
+  /// for reduced motion sees instead. Null for a still.
+  stillKey    String?               @unique
+  contentType String
+  /// Intrinsic size, so the hero reserves the box before the bytes land.
+  width       Int
+  height      Int
+
+  hero EventConfig_Hero @relation(fields: [eventId, stage], references: [eventId, stage], onDelete: Cascade)
+
+  @@id([eventId, stage])
 }
 
 /// What CTFd says one talent has done on one activity.
@@ -2900,7 +3048,7 @@ model Workshop_Participation {
 }
 
 /// Append-only ledger of OTP login attempts, and of parent-welcome sends from
-/// the onboarding wizard, consumed by `$lib/server/auth/rateLimiter` to cap
+/// the onboarding wizard, consumed by `#lib/server/auth/rateLimiter` to cap
 /// brute-force on `verify` and mailbomb on `request` and `parent_welcome`.
 /// One row per attempt; the limiter counts rows inside the bucket's window for
 /// its check. Lives in Postgres (not in-process memory) so horizontally-scaled
@@ -3033,7 +3181,7 @@ model AdminApi_Call {
   actorUserId String
   /// Operation name, the same vocabulary as the MCP tool names
   /// (`config_campus_overview`, ...). A plain String so a new operation needs no
-  /// migration; the catalogue lives in `$lib/server/adminApi/operations.ts`.
+  /// migration; the catalogue lives in `#lib/server/adminApi/operations.ts`.
   operation   String
   /// The validated params. PII-free by construction: this tier serves
   /// aggregates and configuration state, so its params are ids and school years.
@@ -3208,4 +3356,177 @@ model Usage_FeatureMonthly {
 
   @@unique([feature, actorKind, campusId, month])
   @@index([month])
+}
+
+/// EpiDuck's accessories (#539). The labels, and the rule that the body is never
+/// among them, are in `domain/mascot.ts`, whose catalogues a contract test holds
+/// to these values.
+enum Mascot_Glasses {
+  none
+  round
+  sun
+  geek
+}
+
+enum Mascot_Scarf {
+  none
+  red
+  green
+  orange
+  pink
+}
+
+enum Mascot_Hair {
+  tuft
+  crest
+  fringe
+  beanie
+}
+
+/// One line EpiDuck may say at a moment (#539). The code decides when the duck
+/// speaks (`MASCOT_MOMENTS` in `domain/mascot.ts`, a closed catalogue that
+/// `momentKey` names); an admin decides what it says, over `write_mascot_line`,
+/// so a line needs no deploy. The default lines ship with the migration that
+/// created this table, like the closing question bank.
+///
+/// `text` may cite only the tokens its moment offers, refused otherwise at
+/// write. `startsOn` / `endsOn` bound a seasonal line, both inclusive, either
+/// open. Archived rather than deleted (`archivedAt`): it stops being said, and
+/// an admin can bring it back. A moment with no live line is silent.
+///
+/// A line of a badge's moment (`badgeEarned`, `badgeToEarn`, #551) names its
+/// badge (`badgeKey`): it is what he says when a talent clicks that badge, and
+/// the layout's voice never carries it. Every other moment's lines name none.
+/// The write holds that rule, with a message a constraint could not give. The
+/// lines go with their badge, which is only ever deleted while nobody holds it.
+///
+/// Common to every campus, and it names no talent.
+model Mascot_Line {
+  id         String    @id @default(cuid())
+  momentKey  String
+  badgeKey   String?
+  text       String
+  startsOn   DateTime? @db.Date
+  endsOn     DateTime? @db.Date
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  badge Badge_Definition? @relation(fields: [badgeKey], references: [key], onDelete: Cascade)
+
+  @@index([momentKey])
+  @@index([badgeKey])
+}
+
+/// A badge a talent earns when they meet its rule (#448). Data, not code: an
+/// admin describes one to Claude, which writes it over `write_badge`, so a new
+/// badge needs no deploy. What the talent sees of it is #551.
+///
+/// The rule is a counter, a threshold and the counter's filters. The counters
+/// are a closed catalogue in code (`BADGE_COUNTERS` in `domain/badges.ts`,
+/// named by `counterKey`), because each one is a query somebody wrote: a badge
+/// on an existing counter is data, a new counter is a small development. The
+/// filters are the `Badge_Rule*` rows and `periodFrom` / `periodTo` (both
+/// inclusive, either open), read on the event's first day in its campus.
+///
+/// The rule is fixed once the badge exists. An award is a fact that says the
+/// talent met THIS rule, and it outlives the counter going back down and the
+/// badge being archived, so a rule edited afterwards would leave every earlier
+/// award claiming something nobody checked. Archive it and write another.
+/// Everything a talent reads (label, condition, group, drawing) may still change.
+///
+/// `label` is the badge's name as the talent reads it, which may be renamed;
+/// `key` is what every operation names, and never changes. `groupKey` names a
+/// closed list in the same file, and orders the collection. `art` is the
+/// sticker's drawing (#551): the inside of an SVG, written over the API and
+/// screened at write by `server/badgeArtSanitize.ts`, since it is drawn
+/// straight into a talent's page; the frame around it is code. `condition` is
+/// what the duck says of a badge that has no line of its own, written by the
+/// admin rather than generated from the rule. Archived (`archivedAt`) rather
+/// than deleted: nobody earns it any more, and those who did keep it.
+model Badge_Definition {
+  key        String    @id
+  label      String    @unique
+  condition  String
+  groupKey   String
+  art        String
+  counterKey String
+  threshold  Int
+  periodFrom DateTime? @db.Date
+  periodTo   DateTime? @db.Date
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  events     Badge_RuleEvent[]
+  categories Badge_RuleCategory[]
+  domains    Badge_RuleDomain[]
+  awards     Badge_Award[]
+  lines      Mascot_Line[]
+}
+
+/// A badge rule counting only these events. Restrict on the event: an event is
+/// never deleted, and a rule that lost one of its events would count wider.
+model Badge_RuleEvent {
+  badgeKey String
+  eventId  String
+
+  badge Badge_Definition @relation(fields: [badgeKey], references: [key], onDelete: Cascade)
+  event Event            @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@id([badgeKey, eventId])
+  @@index([eventId])
+}
+
+/// A badge rule counting only the events of these categories. Restrict: a
+/// category is archived, never deleted, and an archived one still counts.
+model Badge_RuleCategory {
+  badgeKey    String
+  categoryKey String
+
+  badge    Badge_Definition     @relation(fields: [badgeKey], references: [key], onDelete: Cascade)
+  category EventConfig_Category @relation(fields: [categoryKey], references: [key], onDelete: Restrict)
+
+  @@id([badgeKey, categoryKey])
+  @@index([categoryKey])
+}
+
+/// A badge rule counting only the activities filed under these domains.
+/// Restrict: a domain is archived, never deleted, and an archived one still
+/// counts.
+model Badge_RuleDomain {
+  badgeKey  String
+  domainKey String
+
+  badge  Badge_Definition @relation(fields: [badgeKey], references: [key], onDelete: Cascade)
+  domain Workshop_Domain  @relation(fields: [domainKey], references: [key], onDelete: Restrict)
+
+  @@id([badgeKey, domainKey])
+  @@index([domainKey])
+}
+
+/// A talent earned a badge: the fact, dated, and never taken back. Awarded by
+/// `awardDueBadges` alone, when the talent's counter reaches the threshold, and
+/// kept when it goes back down (a run of days that restarts) or when the badge
+/// is archived. A talent who already met the rule when the badge was created
+/// gets it dated that day: nothing says when they first met it.
+///
+/// Restrict on the badge: a badge is archived, never deleted, and deleting one
+/// would take back what talents earned. Cascade on the talent: it is theirs.
+model Badge_Award {
+  talentId  String
+  badgeKey  String
+  awardedAt DateTime
+  /// When the talent's duck told them of it (#556), null while that is still
+  /// owed. Only the acknowledgement of what a page showed writes it
+  /// (`markBadgeAwardsSeen`), once: it is never cleared and never moved, so a
+  /// stale tab cannot have a badge announced twice. It says what the talent
+  /// was shown, never whether they hold the badge.
+  seenAt    DateTime?
+
+  talent Talent           @relation(fields: [talentId], references: [id], onDelete: Cascade)
+  badge  Badge_Definition @relation(fields: [badgeKey], references: [key], onDelete: Restrict)
+
+  @@id([talentId, badgeKey])
+  @@index([badgeKey])
 }

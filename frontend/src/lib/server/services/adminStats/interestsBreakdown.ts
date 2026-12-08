@@ -1,9 +1,8 @@
 /**
  * What the cohort says it is into.
  *
- * Ranked with `rankInterestsByCohort`, the same function behind the dev
- * workspace's inscrits sidebar, so the two surfaces order and count interests
- * identically. Split tech / général here because they answer different
+ * Ranked with `rankInterestsByCohort`, which states once how a cohort's
+ * interests are ordered and counted. Split tech / général here because they answer different
  * questions: the tech ranking is the recruitment signal the dev team reads, the
  * general one is who these students are.
  *
@@ -12,16 +11,16 @@
  * to the cohort is exactly the mistake the wording has to prevent.
  */
 
-import { prisma } from '$lib/server/db';
+import { prisma } from '#lib/server/db.ts';
 import {
   rankInterestsByCohort,
   toBreakdown,
   type BreakdownTail,
   type InterestStat,
-} from '$lib/server/services/cohortOverview';
-import { VISIBLE_PARTICIPATION_DEFINITION } from '$lib/domain/sfMemberStatus';
-import { metric, share, type Metric } from '$lib/server/adminApi/metrics';
-import type { Scope } from '$lib/server/adminApi/scope';
+} from '#lib/server/services/cohortOverview.ts';
+import { VISIBLE_PARTICIPATION_DEFINITION } from '#lib/domain/sfMemberStatus.ts';
+import { metric, share, type Metric } from '#lib/server/adminApi/metrics.ts';
+import type { Scope } from '#lib/server/adminApi/scope.ts';
 import { cohortWhere, scopeLabels } from './cohort';
 
 /** Interests listed by name before the tail is summarised. */
@@ -54,8 +53,8 @@ export async function getInterestsBreakdown(
 
   const [cohort, all, tech] = await Promise.all([
     prisma.talent.count({ where }),
-    rankInterestsByCohort(prisma, where),
-    rankInterestsByCohort(prisma, where, { techOnly: true }),
+    rankInterestsByCohort(where),
+    rankInterestsByCohort(where, { techOnly: true }),
   ]);
 
   const techIds = new Set(tech.map((i) => i.interestId));

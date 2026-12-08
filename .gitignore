@@ -1,5 +1,5 @@
 # SvelteKit: the dev server's generated dir, plus the one each other command
-# owns so it never writes into a live one (`KIT_OUTDIR`, see vitest.config.ts)
+# owns so it never writes into a live one (`KIT_OUTDIR`, see `outDir` in vite.config.ts)
 .svelte-kit*/
 build/
 dist/
@@ -130,3 +130,6 @@ frontend/tests/e2e/.auth/
 # checkout (see AGENTS.md), and this one is placed for us. It was only ever
 # excluded by .git/info/exclude, which is per-machine and does not travel.
 /.claude/worktrees/
+
+# EpiDuck contact sheets, rewritten by every `bun run art:epiduck`
+frontend/scripts/epiduck/sheet*.png

@@ -12,17 +12,21 @@
 
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { RequestEvent, RequestHandler } from '@sveltejs/kit';
-import { prisma } from '$lib/server/db';
+import { prisma } from '#lib/server/db.ts';
 import { assertTestDatabase } from './testDatabase';
 import { createAdminAccount } from './adminApiAccount';
-import { mintToken } from '$lib/server/adminApi/tokens';
-import { adminApiRead, adminApiWrite } from '$lib/server/adminApi/route';
-import { adminDigestRecipients } from '$lib/server/services/adminStats/adminDigestRecipients';
-import { sendAdminDigest } from '$lib/server/services/adminDigest';
-import { updateStaffRole } from '$lib/server/services/staffAdminService';
+import { mintToken } from '#lib/server/adminApi/tokens.ts';
+import { adminApiRead, adminApiWrite } from '#lib/server/adminApi/route.ts';
+import { adminDigestRecipients } from '#lib/server/services/adminStats/adminDigestRecipients.ts';
+import { sendAdminDigest } from '#lib/server/services/adminDigest/index.ts';
+import { updateStaffRole } from '#lib/server/services/staffAdminService.ts';
+
+/** The addresses the digest would go to, which is what these tests assert on. */
+const recipientAddresses = async () =>
+  (await adminDigestRecipients()).map((r) => r.address);
 
 const sendEmail = vi.hoisted(() => vi.fn());
-vi.mock('$lib/server/email', () => ({
+vi.mock('#lib/server/email/index.ts', () => ({
   sendEmail,
   MAIL_FROM: 'Jump <noreply@example.test>',
 }));
@@ -107,7 +111,7 @@ describe('weekly admin digest recipients (integration)', () => {
       address: chosenAddress,
       receivesDigest: false,
     });
-    expect(await adminDigestRecipients()).not.toContain(chosenAddress);
+    expect(await recipientAddresses()).not.toContain(chosenAddress);
   });
 
   it('sends it to a chosen admin only, and says so on the audit row', async () => {
@@ -194,11 +198,11 @@ describe('weekly admin digest recipients (integration)', () => {
       address: otherAddress,
       receivesDigest: true,
     });
-    expect(await adminDigestRecipients()).toContain(otherAddress);
+    expect(await recipientAddresses()).toContain(otherAddress);
 
     expect(await updateStaffRole(otherId, 'dev')).toEqual({ ok: true });
 
-    expect(await adminDigestRecipients()).not.toContain(otherAddress);
+    expect(await recipientAddresses()).not.toContain(otherAddress);
     expect(await adminRow(otherAddress)).toBeUndefined();
     const { status } = await call(postRecipient, secret, {
       address: otherAddress,

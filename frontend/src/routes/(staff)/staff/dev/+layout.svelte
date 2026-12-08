@@ -1,6 +1,6 @@
 <script lang="ts">
-  import EpitechLogo from '$lib/components/layout/EpitechLogo.svelte';
-  import { scrollTopOnNavigate } from '$lib/actions/scrollTopOnNavigate';
+  import EpitechLogo from '#lib/components/layout/EpitechLogo.svelte';
+  import { scrollTopOnNavigate } from '#lib/actions/scrollTopOnNavigate.ts';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Users from '@lucide/svelte/icons/users';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -13,15 +13,15 @@
   import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import { page } from '$app/state';
-  import * as Avatar from '$lib/components/ui/avatar';
-  import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-  import ModeToggle from '$lib/components/ModeToggle.svelte';
-  import { track, secondsBetween } from '$lib/analytics';
+  import * as Avatar from '#lib/components/ui/avatar/index.ts';
+  import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+  import ModeToggle from '#lib/components/ModeToggle.svelte';
+  import { track, secondsBetween } from '#lib/analytics.ts';
   import { resolve } from '$app/paths';
   import { goto } from '$app/navigation';
-  import ImpersonationCard from '$lib/components/ImpersonationCard.svelte';
-  import StaffMobileNav from '$lib/components/staff/StaffMobileNav.svelte';
-  import SchoolYearMenu from '$lib/components/dev/SchoolYearMenu.svelte';
+  import ImpersonationCard from '#lib/components/ImpersonationCard.svelte';
+  import StaffMobileNav from '#lib/components/staff/StaffMobileNav.svelte';
+  import SchoolYearMenu from '#lib/components/dev/SchoolYearMenu.svelte';
   import {
     eventSurfacePath,
     landingSurface,
@@ -29,17 +29,18 @@
     surfaceFromPath,
     surfaceLabel,
     type EventSurfaceKey,
-  } from '$lib/domain/eventModules';
+  } from '#lib/domain/eventModules.ts';
   import {
     defaultEventOfYear,
     navigableSchoolYears,
     type DevWorkspaceEvent,
-  } from '$lib/domain/devWorkspace';
-  import { eventDaysLabel, eventDisplayName } from '$lib/domain/event';
-  import { schoolYearOf } from '$lib/domain/schoolYear';
-  import { getStaffRoleLabel } from '$lib/domain/staff';
-  import TitleCursor from '$lib/components/layout/TitleCursor.svelte';
-  import { provideSelectedEvent } from '$lib/components/dev/selectedEvent';
+  } from '#lib/domain/devWorkspace.ts';
+  import { eventDaysLabel, eventDisplayName } from '#lib/domain/event.ts';
+  import { schoolYearOf } from '#lib/domain/schoolYear.ts';
+  import { calendarYearOfEvent } from '#lib/domain/campusCalendar.ts';
+  import { getStaffRoleLabel } from '#lib/domain/staff.ts';
+  import TitleCursor from '#lib/components/layout/TitleCursor.svelte';
+  import { provideSelectedEvent } from '#lib/components/dev/selectedEvent.ts';
 
   // Icons live with the component (Svelte components can't sit in the domain
   // layer); order/label/reachability are single-sourced in `eventModules`.
@@ -66,18 +67,11 @@
   // view, the resources every event shares. A section with no page yet is not
   // shown, so no entry leads to an empty page: the calendar (#440) fills the
   // campus one, the catalogue (#439) the resources one, where Contribuer (#441)
-  // will join it.
-  const CAMPUS_LINKS: NavLink[] = [
-    {
-      href: resolve('/staff/dev'),
-      label: 'Calendrier',
-      icon: CalendarDays,
-      exact: true,
-    },
-  ];
+  // will join it. The campus one is derived below: the calendar's link carries
+  // the year in view.
   const RESOURCE_LINKS: NavLink[] = [
     {
-      href: resolve('/staff/dev/catalogue'),
+      href: resolve('staff/dev/catalogue'),
       label: 'Catalogue',
       icon: LayoutGrid,
     },
@@ -105,17 +99,50 @@
   /** The campus calendar, whose school year is its own address (`?year=`). */
   const onCalendar = $derived(page.route.id === '/(staff)/staff/dev');
 
-  // The academic year shown in the header. On the calendar, the year the page
-  // shows. Elsewhere, a context readout of the event in view, falling back to
-  // the live school year only when the campus has no events. Single-sourced
-  // through `schoolYearOf` so the label format matches the events' own
-  // `schoolYear.label`.
-  const selectedSchoolYear = $derived(
+  /** The calendar of `year`: the year is the calendar's address. */
+  const calendarHrefOf = (year: string) =>
+    `${resolve('staff/dev')}?year=${year}`;
+
+  // The school year someone is looking at: on the calendar, the year the page
+  // shows; elsewhere, the year of the event in view. Null only off the
+  // calendar on a campus with no event, where nobody picked a year.
+  const yearInView = $derived(
     onCalendar
       ? (page.data.calendar.schoolYear as string)
-      : (currentEvent?.schoolYear.label ??
-          schoolYearOf(new Date(), data.timezone).label),
+      : (currentEvent?.schoolYear.label ?? null),
   );
+
+  // The academic year shown in the header: the year in view, falling back to
+  // the live school year only when there is none. Single-sourced through
+  // `schoolYearOf` so the label format matches the events' own
+  // `schoolYear.label`.
+  const selectedSchoolYear = $derived(
+    yearInView ?? schoolYearOf(new Date(), data.timezone).label,
+  );
+
+  // Back to the calendar lands on the year in view, not today's: someone
+  // browsing last year's events who opens one and comes back is still on last
+  // year. From an event, that is the calendar listing it, which is not its
+  // `schoolYear.label` when it starts on 31 July. With no year in view, the
+  // calendar picks the one holding today.
+  const calendarYearInView = $derived(
+    onCalendar || !currentEvent
+      ? yearInView
+      : calendarYearOfEvent(currentEvent.date, data.timezone),
+  );
+  const calendarHref = $derived(
+    calendarYearInView
+      ? calendarHrefOf(calendarYearInView)
+      : resolve('staff/dev'),
+  );
+  const campusLinks = $derived<NavLink[]>([
+    {
+      href: calendarHref,
+      label: 'Calendrier',
+      icon: CalendarDays,
+      exact: true,
+    },
+  ]);
 
   /** The years you can actually go to: those with an event, and on the
       calendar the year it shows, which may have none. Empty on a campus
@@ -172,7 +199,7 @@
   function changeSchoolYear(year: string) {
     if (year === selectedSchoolYear) return;
     if (onCalendar) {
-      goto(`${resolve('/staff/dev')}?year=${year}`);
+      goto(calendarHrefOf(year));
       return;
     }
     const target = defaultEventOfYear(workspace.events, year);
@@ -180,10 +207,13 @@
   }
 
   // Links carry resolved hrefs, so a page nested under an entry keeps it lit.
-  const isActive = (link: NavLink) =>
-    link.exact
-      ? page.url.pathname === link.href
-      : page.url.pathname.startsWith(link.href);
+  // Compared on the path alone: the calendar's href carries its `?year=`.
+  const isActive = (link: NavLink) => {
+    const path = new URL(link.href, page.url.origin).pathname;
+    return link.exact
+      ? page.url.pathname === path
+      : page.url.pathname.startsWith(path);
+  };
 
   const navLinkClass = (active: boolean) => `
     flex items-center gap-3 px-3 py-2 text-sm font-bold transition-colors rounded-sm cursor-pointer
@@ -202,7 +232,7 @@
 
 {#snippet sidebarBrand()}
   <a
-    href={resolve('/staff/dev')}
+    href={calendarHref}
     class="flex items-center gap-2.5 px-4 py-4.5 text-white transition-opacity hover:opacity-95"
   >
     <EpitechLogo tone="dark" class="h-7 w-auto shrink-0" />
@@ -216,7 +246,12 @@
   <div class="space-y-1">
     {#each links as link (link.href)}
       {@const Icon = link.icon}
-      <a href={link.href} class={navLinkClass(isActive(link))}>
+      {@const active = isActive(link)}
+      <a
+        href={link.href}
+        aria-current={active ? 'page' : undefined}
+        class={navLinkClass(active)}
+      >
         <Icon class="h-5 w-5" />
         <span>{link.label}</span>
       </a>
@@ -229,19 +264,19 @@
        split differently. `divide-y` draws a rule between the sections actually
        rendered, whichever are hidden. With none to render (a campus with no
        event yet) there is no menu at all, not an empty navigation landmark. -->
-  {#if CAMPUS_LINKS.length || currentEvent || RESOURCE_LINKS.length}
+  {#if campusLinks.length || currentEvent || RESOURCE_LINKS.length}
     <nav
       aria-label="Menu de l'espace dev"
       class="divide-y divide-chrome-border"
     >
-      {#if CAMPUS_LINKS.length}
+      {#if campusLinks.length}
         <section class="py-4">
           <!-- Anton, as the event name below: the mockup makes this heading the
                campus dashboard's link, a screen not asked for yet (#450). -->
           <h2 class="mb-2 font-heading text-display-s text-chrome-foreground">
             Campus<TitleCursor />
           </h2>
-          {@render navLinks(CAMPUS_LINKS)}
+          {@render navLinks(campusLinks)}
         </section>
       {/if}
       {#if currentEvent}
@@ -267,7 +302,7 @@
               <!-- The cursor rides inside the truncated text, so a long name
                    ends on its ellipsis rather than on a cursor left floating
                    after it. -->
-              <span class="block truncate font-heading text-display-s"
+              <span class="display-truncate block font-heading text-display-s"
                 >{eventDisplayName(ev)}<TitleCursor /></span
               >
               <span
@@ -348,7 +383,7 @@
           <DropdownMenu.Label>Mon profil</DropdownMenu.Label>
           <DropdownMenu.Separator />
           <form
-            action={resolve('/logout')}
+            action={resolve('logout')}
             method="POST"
             onsubmit={() =>
               track('logout', {
@@ -373,7 +408,7 @@
 
 <div class="flex h-dvh w-full overflow-hidden bg-background">
   <aside
-    class="app-sidebar on-dark hidden w-68 flex-col border-r border-chrome-border bg-chrome text-chrome-foreground md:flex"
+    class="on-dark hidden w-68 flex-col border-r border-chrome-border bg-chrome text-chrome-foreground md:flex"
   >
     <div class="border-b border-chrome-border">
       {@render sidebarBrand()}
@@ -426,7 +461,7 @@
             <DropdownMenu.Label>Mon profil</DropdownMenu.Label>
             <DropdownMenu.Separator />
             <form
-              action={resolve('/logout')}
+              action={resolve('logout')}
               method="POST"
               onsubmit={() =>
                 track('logout', {

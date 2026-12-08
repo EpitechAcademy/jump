@@ -69,14 +69,14 @@ const PARAMS_THAT_NAME_NOTHING = new Set([
   // out, and notions an admin writes. The domains it names are a handle.
   'level',
   'notions',
-  // What a campus puts on its talents' home: its note, and the event it puts
-  // forward with the address of that event's outside sign-up form.
+  // What a campus puts on its talents' home: its note, and its generic
+  // invitation (the event it points at is an `eventId`, a handle).
   'markdown',
-  'title',
-  'summary',
-  'date',
-  'url',
-  'imageUrl',
+  'invitation',
+  // What one event says on its talents' home at each stage, and its own sign-up
+  // form: authored words and an address typed once, naming nothing Jump holds.
+  'hero',
+  'signupUrl',
   // A certificate design. Authored rather than picked from anywhere, which is the
   // whole point of the table it is stored in.
   'styleCss',
@@ -99,6 +99,7 @@ const PARAMS_THAT_NAME_NOTHING = new Set([
   // the picture Jump downloads for it, and its questions. Authored, like a
   // closing grid; the section and option ids nested inside are handles, and are
   // returned by config_feedback_forms with the form they belong to.
+  'title',
   'intro',
   'outro',
   'personaName',
@@ -122,7 +123,11 @@ const PARAMS_THAT_NAME_NOTHING = new Set([
   'intervalMinutes',
   'enabled',
   'archived',
+  'text',
+  'startsOn',
+  'endsOn',
   'visible',
+  'keyEvent',
   'receivesDigest',
   // A section's sub-options, keyed by the section, whose keys the schema itself
   // spells out: the section has to be in the same call's `modules` anyway.
@@ -142,6 +147,15 @@ const PARAMS_THAT_NAME_NOTHING = new Set([
   // How to expand a synchronised campaign, and which synchronisation pass to
   // set: closed enums spelled out in their own schema, like 'audience' above.
   'mode',
+  // A badge's words and drawing, authored rather than picked, and the
+  // threshold and period of its rule. What the rule counts and narrows by are
+  // handles.
+  'condition',
+  'group',
+  'art',
+  'threshold',
+  'periodFrom',
+  'periodTo',
   // Echoed back from the operation own dry run.
   'planDigest',
 ]);

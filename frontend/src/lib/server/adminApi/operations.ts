@@ -65,101 +65,113 @@ import {
   EVENT_MODULES,
   EVENT_MODULE_KEYS,
   type EventModuleKey,
-} from '$lib/domain/eventModules';
-import { isCalendarDay, isWallClock } from '$lib/domain/planningTime';
+} from '#lib/domain/eventModules.ts';
+import { isCalendarDay, isWallClock } from '#lib/domain/planningTime.ts';
 import {
   EVENT_CATEGORY_COLOR_PATTERN,
   EVENT_CATEGORY_KEY_MAX,
   EVENT_CATEGORY_LABEL_MAX,
-} from '$lib/domain/eventCategory';
-import { CATALOGUE_KEY_PATTERN } from '$lib/domain/catalogueKey';
+} from '#lib/domain/eventCategory.ts';
+import { CATALOGUE_KEY_PATTERN } from '#lib/domain/catalogueKey.ts';
+import {
+  BADGE_ART_FONTS,
+  BADGE_ART_MAX,
+  BADGE_ART_SIZE,
+  BADGE_CONDITION_MAX,
+  BADGE_GROUP_KEYS,
+  BADGE_KEY_MAX,
+  BADGE_LABEL_MAX,
+} from '#lib/domain/badges.ts';
 import {
   NOTIONS_MAX,
   NOTION_LABEL_MAX,
   WORKSHOP_DOMAIN_KEY_MAX,
   WORKSHOP_DOMAIN_LABEL_MAX,
   WORKSHOP_LEVELS,
-} from '$lib/domain/workshopCatalogue';
-import { SUPERVISOR_CODE_MAX } from '$lib/domain/workshops';
+} from '#lib/domain/workshopCatalogue.ts';
+import { SUPERVISOR_CODE_MAX } from '#lib/domain/workshops.ts';
+import {
+  HERO_BUTTON_MAX,
+  HERO_TEXT_MAX,
+  HERO_TITLE_MAX,
+} from '#lib/domain/eventHero.ts';
 import {
   SYNC_CADENCE_MAX_MINUTES,
   SYNC_CADENCE_MIN_MINUTES,
   SYNC_WORKER_TICK_MINUTES,
-} from '$lib/domain/syncSchedule';
+} from '#lib/domain/syncSchedule.ts';
 import {
-  HIGHLIGHT_SUMMARY_MAX,
-  HIGHLIGHT_TITLE_MAX,
   TALENT_HOME_NOTE_MAX,
   TALENT_HOME_NOTE_MAX_IMAGES,
-} from '$lib/domain/talentHome';
+} from '#lib/domain/talentHome.ts';
 import { resolveScope, UnknownScopeError } from './scope';
 import { handleDescribe, handleProvenanceFr } from './handles';
 import type { WriteOutcome } from './plan';
-import { getOnboardingFunnel } from '$lib/server/services/adminStats/onboardingFunnel';
+import { getOnboardingFunnel } from '#lib/server/services/adminStats/onboardingFunnel.ts';
 import {
   getEventsConfigList,
   getEventsDirectory,
   EVENTS_LIST_LIMIT,
   EVENTS_LIST_STATES,
-} from '$lib/server/services/adminStats/eventsList';
+} from '#lib/server/services/adminStats/eventsList.ts';
 import {
   getSyncHealth,
   getSyncRuns,
   getSyncSources,
   SYNC_RUNS_LIMIT,
-} from '$lib/server/services/adminStats/syncHealth';
-import { getDataFreshness } from '$lib/server/services/adminStats/dataFreshness';
-import { getScopeVocabulary } from '$lib/server/services/adminStats/scopeVocabulary';
-import { getCampusComparison } from '$lib/server/services/adminStats/campusComparison';
+} from '#lib/server/services/adminStats/syncHealth.ts';
+import { getDataFreshness } from '#lib/server/services/adminStats/dataFreshness.ts';
+import { getScopeVocabulary } from '#lib/server/services/adminStats/scopeVocabulary.ts';
+import { getCampusComparison } from '#lib/server/services/adminStats/campusComparison.ts';
 import {
   getSchoolChurn,
   CHURN_SCHOOLS_LIMIT,
-} from '$lib/server/services/adminStats/schoolChurn';
+} from '#lib/server/services/adminStats/schoolChurn.ts';
 import {
   getApiUsage,
   API_USAGE_DEFAULT_DAYS,
   API_USAGE_MAX_DAYS,
   type ApiUsage,
-} from '$lib/server/services/adminStats/apiUsage';
-import { getCohortProfile } from '$lib/server/services/adminStats/cohortProfile';
+} from '#lib/server/services/adminStats/apiUsage.ts';
+import { getCohortProfile } from '#lib/server/services/adminStats/cohortProfile.ts';
 import {
   getSchoolsReach,
   SCHOOLS_TOP_N,
-} from '$lib/server/services/adminStats/schoolsReach';
+} from '#lib/server/services/adminStats/schoolsReach.ts';
 import {
   getInterestsBreakdown,
   INTERESTS_TOP_N,
-} from '$lib/server/services/adminStats/interestsBreakdown';
-import { getTalentRetention } from '$lib/server/services/adminStats/talentRetention';
-import { getClosingInsights } from '$lib/server/services/adminStats/closingInsights';
+} from '#lib/server/services/adminStats/interestsBreakdown.ts';
+import { getTalentRetention } from '#lib/server/services/adminStats/talentRetention.ts';
+import { getClosingInsights } from '#lib/server/services/adminStats/closingInsights.ts';
 import {
   getClosingQuestion,
   CLOSING_QUESTION_GROUPS_LIMIT,
-} from '$lib/server/services/adminStats/closingQuestion';
+} from '#lib/server/services/adminStats/closingQuestion.ts';
 import {
   getClosingQuestions,
   getClosingTemplates,
-} from '$lib/server/services/adminStats/closingConfiguration';
+} from '#lib/server/services/adminStats/closingConfiguration.ts';
 import {
   getClosingTestimonials,
   TESTIMONIALS_DEFAULT_LIMIT,
   TESTIMONIALS_MAX_LIMIT,
-} from '$lib/server/services/adminStats/closingTestimonials';
+} from '#lib/server/services/adminStats/closingTestimonials.ts';
 import {
   getFeedbackResults,
   FEEDBACK_FORMS_LIMIT,
-} from '$lib/server/services/adminStats/feedbackResults';
+} from '#lib/server/services/adminStats/feedbackResults.ts';
 import {
   getFeedbackQuestion,
   FEEDBACK_QUESTION_GROUPS_LIMIT,
-} from '$lib/server/services/adminStats/feedbackQuestion';
+} from '#lib/server/services/adminStats/feedbackQuestion.ts';
 import {
   getOnboardingVelocity,
   VELOCITY_DEFAULT_DAYS,
   VELOCITY_MAX_DAYS,
-} from '$lib/server/services/adminStats/onboardingVelocity';
-import { getComplianceStatus } from '$lib/server/services/adminStats/complianceStatus';
-import { getEngagement } from '$lib/server/services/adminStats/engagement';
+} from '#lib/server/services/adminStats/onboardingVelocity.ts';
+import { getComplianceStatus } from '#lib/server/services/adminStats/complianceStatus.ts';
+import { getEngagement } from '#lib/server/services/adminStats/engagement.ts';
 import {
   getDiplomaTemplates,
   getEventDetail,
@@ -169,12 +181,15 @@ import {
   getEventCategories,
   getEmailActions,
   getInterests,
+  getMascotLines,
+  getBadges,
   getWorkshops,
   getTalentHomeContent,
-} from '$lib/server/services/adminStats/configuration';
-import { getDiplomaTemplatePreview } from '$lib/server/diplomaTemplates';
-import { getSchoolYearReview } from '$lib/server/services/adminStats/schoolYearReview';
-import { getAdminDigestRecipients } from '$lib/server/services/adminStats/adminDigestRecipients';
+} from '#lib/server/services/adminStats/configuration.ts';
+import { getDiplomaTemplatePreview } from '#lib/server/diplomaTemplates.ts';
+import { getBadgeStickerPreview } from '#lib/server/services/badgeStickerPreview.ts';
+import { getSchoolYearReview } from '#lib/server/services/adminStats/schoolYearReview.ts';
+import { getAdminDigestRecipients } from '#lib/server/services/adminStats/adminDigestRecipients.ts';
 import { writeDiplomaTemplate } from './writes/diplomas';
 import { writeWorkshop, writeWorkshopInstance } from './writes/workshops';
 import { writeWorkshopDomain } from './writes/workshopDomains';
@@ -184,11 +199,15 @@ import {
 } from './writes/talentHome';
 import { writeEventConfig, writeEventTemplate } from './writes/events';
 import { writeEventCategory } from './writes/eventCategories';
+import { writeBadge } from './writes/badges';
 import { writeEmailAction } from './writes/emailActions';
 import { writeInterest } from './writes/interests';
+import { writeMascotLine } from './writes/mascot';
 import { writeCampus } from './writes/campuses';
-import { EMAIL_ACTION_KEYS } from '$lib/domain/emailActions';
-import { INTEREST_KINDS } from '$lib/domain/interests';
+import { EMAIL_ACTION_KEYS } from '#lib/domain/emailActions.ts';
+import { INTEREST_KINDS } from '#lib/domain/interests.ts';
+import { FEEDBACK_ASKED_DAYS } from '#lib/domain/feedback.ts';
+import { MASCOT_LINE_MAX, MASCOT_MOMENT_KEYS } from '#lib/domain/mascot.ts';
 import {
   retryPdfJob,
   resolveSchools,
@@ -211,12 +230,12 @@ import {
   questionFields,
   sectionFields,
   withQuestionRules,
-} from '$lib/validation/feedbackForms';
+} from '#lib/validation/feedbackForms.ts';
 import { bulkEventConfig, BULK_EVENTS_LIMIT } from './writes/bulk';
 import {
   getEmargementCoverage,
   EMARGEMENT_EVENTS_LIMIT,
-} from '$lib/server/services/adminStats/emargementCoverage';
+} from '#lib/server/services/adminStats/emargementCoverage.ts';
 import {
   getPdfJobsHealth,
   getAccountDeletionQueue,
@@ -226,17 +245,17 @@ import {
   BROADCASTS_LIMIT,
   BROADCASTS_DEFAULT_DAYS,
   BROADCASTS_MAX_DAYS,
-} from '$lib/server/services/adminStats/opsQueues';
+} from '#lib/server/services/adminStats/opsQueues.ts';
 import {
   getFeatureUsage,
   getFeatureAdoptionGaps,
   getCampusFeatureCoverage,
-} from '$lib/server/services/adminStats/featureUsage';
-import { getStaffActivity } from '$lib/server/services/adminStats/staffActivity';
+} from '#lib/server/services/adminStats/featureUsage.ts';
+import { getStaffActivity } from '#lib/server/services/adminStats/staffActivity.ts';
 import {
   USAGE_FEATURE_KEYS,
   USAGE_RAW_RETENTION_MONTHS,
-} from '$lib/domain/usage';
+} from '#lib/domain/usage.ts';
 
 // When a change to the sync's steering is picked up. Built from the tick Jump
 // mirrors, so the four sync tools cannot each quote their own figure, as they
@@ -400,10 +419,36 @@ export type AdminApiOperation = {
   untrustedText: boolean;
   /** Bulk: a dry run first, then an apply echoing that plan's digest. */
   twoStep: boolean;
+  /** What a write does to the world, as `defineWrite` requires it; null for a read. */
+  effect: WriteEffect | null;
   run: (
     params: Record<string, unknown>,
     ctx: OperationContext,
   ) => Promise<unknown>;
+};
+
+/**
+ * What a write does beyond changing a row, declared by its author rather than
+ * guessed from its name: the five `ops_*` writes, a hard delete among them, are
+ * the proof that a prefix says nothing about an effect.
+ *
+ * Each transport reads it in its own terms (MCP turns it into tool annotations),
+ * and the model reads the part it needs in the description `defineWrite`
+ * composes from it, since a client does not hand annotations to the model.
+ */
+export type WriteEffect = {
+  /**
+   * A second identical call has no further effect: it lands on the same state,
+   * or it is refused. A model retries on timeout, so this is what it needs to
+   * know before it does. Irreversibility is a different fact: a hard delete
+   * whose retry is refused is safe to repeat, and says it cannot be undone in
+   * its own description.
+   */
+  repeatSafe: boolean;
+  /** It may overwrite or delete what exists; false only for a purely additive write. */
+  destructive: boolean;
+  /** The call itself reaches outside Jump: a caller-given address it downloads, a public directory it queries. */
+  openWorld: boolean;
 };
 
 /**
@@ -446,6 +491,7 @@ function defineOperation<Shape extends z.ZodRawShape>(op: {
     leadership,
     untrustedText: op.untrustedText ?? false,
     twoStep: false,
+    effect: null,
     run: async (params, ctx) => {
       const answer = await op.run(params as z.output<z.ZodObject<Shape>>, ctx);
       return leadership ? withDataFreshness(answer) : answer;
@@ -485,33 +531,55 @@ async function withDataFreshness(answer: unknown): Promise<unknown> {
  * must return a {@link WriteOutcome}, so recording what changed is not something
  * an author can forget.
  *
- * Every write description states its idempotency, because a model retries on
- * timeout and has to know whether that is safe.
+ * Its effect is required for the same reason: a write cannot be added without
+ * its author deciding whether a retry is safe, whether it overwrites, and
+ * whether it reaches outside Jump (see {@link WriteEffect}).
  */
 function defineWrite<Shape extends z.ZodRawShape>(op: {
+  /** What it changes, without its repeat verdict: that sentence is composed from `repeat`. */
   description: string;
   shape: Shape;
   /** Bulk: dry run, then apply with the plan digest (see `plan.ts`). */
   twoStep?: true;
+  /** Whether a second identical call is harmless, and why when the reason is not obvious. */
+  repeat: { safe: boolean; because?: string };
+  destructive: boolean;
+  openWorld: boolean;
   run: (
     params: z.output<z.ZodObject<Shape>>,
     ctx: OperationContext,
   ) => Promise<WriteOutcome>;
 }): AdminApiOperation {
   return {
-    description: op.description,
+    description: `${op.description} ${repeatSentence(op.repeat)}`,
     schema: z.strictObject(op.shape),
     kind: 'write',
     leadership: false,
     untrustedText: false,
     twoStep: op.twoStep ?? false,
+    effect: {
+      repeatSafe: op.repeat.safe,
+      destructive: op.destructive,
+      openWorld: op.openWorld,
+    },
     run: (params, ctx) => op.run(params as z.output<z.ZodObject<Shape>>, ctx),
   };
 }
 
 /**
+ * The sentence every write description ends with, composed rather than written
+ * by hand so that no write can lack it and none can word it differently. It
+ * opens with "Changes data.", which is how the server instructions tell a model
+ * which tools change data: the name's prefix does not (an `ops_*` tool can).
+ */
+function repeatSentence(repeat: { safe: boolean; because?: string }): string {
+  const verdict = repeat.safe ? 'Safe to repeat' : 'NOT safe to repeat';
+  return `Changes data. ${verdict}${repeat.because ? `: ${repeat.because}.` : '.'}`;
+}
+
+/**
  * What every picture-taking write accepts, said once so the operations cannot
- * describe the same copy in different words (`images/remote.ts`).
+ * describe the same copy in different words (`images/copy.ts`).
  */
 const PICTURE_RULES =
   'Any proportion and any size: Jump downloads the picture (following redirects), keeps it whole and lays it out itself, never cropping or stretching it. PNG, JPEG, WebP or GIF, animated or not, up to 20 MB (an animated GIF up to 6 MB, since talents load it as it is on their phones); Jump shows a still of an animation to talents who asked for reduced motion. Refused, with the reason: an address that is not public, a file that is not one of those formats (an SVG, AVIF or HEIC is named as such), a picture over about 16 megapixels. An address the call already holds a copy of is not downloaded again, so restating it is free and never fails; to replace a picture, give its new address.';
@@ -533,6 +601,28 @@ const httpsPictureUrl = z
 function pictureUrl(describe: string) {
   return httpsPictureUrl.optional().describe(describe);
 }
+
+/**
+ * The words of one stage of an event's hero (#501), each null for the mockup's
+ * own. Named once, so the three stages share one definition.
+ */
+const heroWords = z
+  .strictObject({
+    title: z.string().max(HERO_TITLE_MAX).nullable(),
+    text: z.string().max(HERO_TEXT_MAX).nullable(),
+    buttonLabel: z.string().max(HERO_BUTTON_MAX).nullable(),
+  })
+  .describe('French, « tu »; null: the default.')
+  .meta({ id: 'EventHeroWords' });
+
+const heroStage = heroWords
+  .extend({
+    imageUrl: httpsPictureUrl
+      .nullable()
+      .optional()
+      .describe("Picture; null for the event's own visual."),
+  })
+  .meta({ id: 'EventHeroStage' });
 
 /**
  * One answer option of a feedback form, as `write_feedback_form` takes it and
@@ -568,7 +658,7 @@ const feedbackQuestion = withQuestionRules(
       'Stable identifier of the question in this form, lowercase letters, digits and _ only. It is what identifies the question: keep it to edit the question, a new key is a new question.',
     ),
     prompt: questionFields.prompt.describe(
-      'French, what the persona asks. May cite {prenom}, {nom}, {campus}, {civilite}.',
+      'French, what the persona asks. May cite {prenom}, {nom}, {campus}, {civilite}, {canard}.',
     ),
     type: questionFields.type.describe(
       'single, multiple or scale take options (a scale lists them best first); text and textarea take a free answer and no options.',
@@ -649,7 +739,7 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   config_events: defineOperation({
-    description: `Every event of a périmètre, one row each: its id, its public and Salesforce names, its category, its campus, its dates, how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks, which dev-workspace sections are on, the feedback form attached to it, its configuration state, and both what is still unset and what actually stops it from being made visible. This is where an event id comes from. Filter by campus, school year, point of life or configuration state. Capped at ${EVENTS_LIST_LIMIT} rows; "truncated" tells you whether the cap was reached.`,
+    description: `Every event of a périmètre, one row each: its id, its public and Salesforce names, its category, its campus, its dates, how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks, which dev-workspace sections are on, the feedback form attached to it, its configuration state, and both what is still unset and what actually stops it from being made visible. This is where an event id comes from. Filter by campus, school year, point of life, configuration state or category. Capped at ${EVENTS_LIST_LIMIT} rows; "truncated" tells you whether the cap was reached.`,
     shape: {
       schoolYear,
       campus,
@@ -659,13 +749,20 @@ export const ADMIN_API_OPERATIONS = {
         .enum(EVENTS_LIST_STATES)
         .optional()
         .describe(
-          'Keep only events in this configuration state: unconfigured (no section enabled), ready (configured but hidden), shown (live in the dev workspace), or to_prepare for anything not past that is not shown yet. Omit for every state.',
+          'Keep only events in this configuration state: unconfigured (no section enabled), ready (configured but hidden), shown (activated: live in the dev workspace and for its talents and their parents), or to_prepare for anything not past that is not shown yet. Omit for every state.',
+        ),
+      categoryKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `${handleDescribe('eventCategoryKey')} Keep only the events of this category, archived or not. Omit for every event, with a category or without.`,
         ),
     },
-    run: async ({ status, state, since: at, ...scope }) =>
+    run: async ({ status, state, categoryKey, since: at, ...scope }) =>
       getEventsConfigList(
         await resolveScope(scope),
-        { status, state },
+        { status, state, categoryKey },
         sinceFilter(at),
       ),
   }),
@@ -702,7 +799,7 @@ export const ADMIN_API_OPERATIONS = {
 
   config_event_detail: defineOperation({
     description:
-      'Everything configured on one event: its Salesforce and public names, category, dates, campus, readiness state and what it is still missing, every dev-workspace section with its sub-options, the feedback form, certificate and closing grid it uses, the online activities it offers, and how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks.',
+      'Everything configured on one event: its Salesforce and public names, category, dates, campus, readiness state and what it is still missing, every dev-workspace section with its sub-options, the feedback form, certificate and closing grid it uses, the online activities it offers (and any whose day no longer falls on the event), and how many enrolments Jump holds, how many of them the dev workspace shows and how many it masks.',
     shape: {
       eventId: z.string().min(1).describe(handleDescribe('eventId')),
     },
@@ -711,7 +808,7 @@ export const ADMIN_API_OPERATIONS = {
 
   config_campus_overview: defineOperation({
     description:
-      'Where the events stand, in total and per campus (every campus, even one with no event in scope): how many are visible in the dev workspace, ready to publish or still to configure, how many still need work, how many enrolments the dev workspace shows, which dev-workspace sections are in use, and the staff by role.',
+      'Where the events stand, in total and per campus (every campus, even one with no event in scope): how many are activated (shown in the dev workspace and to their talents and parents), ready to publish or still to configure, how many still need work, how many enrolments the dev workspace shows, which dev-workspace sections are in use, and the staff by role.',
     shape: { schoolYear, campus },
     run: async (params) => getCampusOverview(await resolveScope(params)),
   }),
@@ -787,7 +884,7 @@ export const ADMIN_API_OPERATIONS = {
 
   config_talent_home: defineOperation({
     description:
-      "What each campus shows on its talents' home besides their own enrolments: the campus note (Markdown, in the news card) and the highlighted event to sign up for (title, text, day if any, sign-up link, the address its picture was copied from if it has one, and whether it is still shown, since a dated one hides itself once its day has passed). Lists every campus, including those with neither, so it answers which campuses are still empty. Pass campus to read one. This is what to read before rewriting either with write_talent_home_note or write_talent_home_highlight.",
+      "What each campus shows on its talents' home besides their own enrolments: the campus note (Markdown, in the news card) and what it puts forward: the event it points at (whether it still shows, and why not) and its generic invitation (title, text, sign-up link, button label, the address its picture was copied from), with which of the two the hero shows today. Lists every campus, including empty ones. Pass campus to read one. Read it before write_talent_home_note or write_talent_home_highlight.",
     shape: {
       campus: z
         .string()
@@ -823,6 +920,38 @@ export const ADMIN_API_OPERATIONS = {
       "The centres d'intérêt a talent picks at onboarding, archived ones included, with how many talents picked each. Takes no parameter.",
     shape: {},
     run: () => getInterests(),
+  }),
+
+  config_mascot_lines: defineOperation({
+    description:
+      "What EpiDuck, the talent space's duck mascot, says: every moment the duck speaks at, with the {tokens} its lines may cite and its lines, archived ones included, in the shape write_mascot_line takes. Takes no parameter.",
+    shape: {},
+    run: () => getMascotLines(),
+  }),
+
+  config_badges: defineOperation({
+    description:
+      "The badges talents earn on their journey, archived ones included, each in the shape write_badge takes with how many talents hold it, and the counters a badge rule may name with the filters each one accepts. A badge's drawing (art) and what its filters keep (covers) come back only when badgeKey names it.",
+    shape: {
+      badgeKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `${handleDescribe('badgeKey')} Pass one to return that badge alone, with its drawing and what its filters keep; omit for every badge without them.`,
+        ),
+    },
+    run: (params) => getBadges(params),
+  }),
+
+  config_badge_preview: defineOperation({
+    description:
+      'What one badge actually looks like to talents: its sticker rendered as an image, earned on the left, still to earn on the right, framed as the collection frames it. Reply by quoting the "apercu" sentence, which carries a link to that image, every time, even when you also display the image. Never say how a badge looks in your own words, neither from its drawing nor from the image: send the link and let it be seen.',
+    shape: {
+      badgeKey: z.string().min(1).describe(handleDescribe('badgeKey')),
+    },
+    run: (params, ctx) =>
+      getBadgeStickerPreview({ ...params, origin: ctx.origin }),
   }),
 
   config_admin_digest: defineOperation({
@@ -895,12 +1024,20 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   // ── Writes ─────────────────────────────────────────────────────────────────
-  // Idempotency is stated in every description below, because a model retries
-  // on timeout and has to know whether that is safe.
+  // Each declares its effect (`repeat`, `destructive`, `openWorld`): the repeat
+  // verdict closes its description, because a model retries on timeout and has
+  // to know whether that is safe.
 
   write_event_config: defineWrite({
+    repeat: {
+      safe: true,
+      because: 'it sets values rather than adjusting them',
+    },
+    destructive: true,
+    // It copies the pictures of the event's hero from the addresses it is given.
+    openWorld: true,
     description:
-      "Change anything about one event's configuration in one call: names, category, arrival time, dev-workspace sections and their options, shown Salesforce statuses and those that count as a visit, the feedback form, certificate and closing grid it uses, the online activities it offers, and whether the dev workspace shows it. Its start and end days are not here: they come from the Salesforce campaign. Patch semantics: only the fields you pass change, null clears a field, a list is sent whole, everything else is left exactly as it is. All of it is saved together or not at all, and the rules are judged on the result, so the missing pieces and visible: true can come in the same call. Safe to repeat, it sets values rather than adjusting them. Answers with the state before and after.",
+      "Change anything about one event's configuration in one call: names, category, arrival time, dev-workspace sections and their options, shown Salesforce statuses and those that count as a visit, the feedback form, certificate and closing grid it uses, the online activities it offers, its talents' home hero and sign-up form, and whether it shows. Its start and end days are not here: they come from the Salesforce campaign. Patch semantics: only the fields you pass change, null clears a field, a list is sent whole, everything else is left exactly as it is. All of it is saved together or not at all, and the rules are judged on the result, so the missing pieces and visible: true can come in the same call.",
     shape: {
       eventId: z.string().min(1).describe(handleDescribe('eventId')),
       // Unset is spelled one way, on both sides: null, as config_event_detail
@@ -958,7 +1095,7 @@ export const ADMIN_API_OPERATIONS = {
         .boolean()
         .optional()
         .describe(
-          'True to show it in the dev workspace, false to hide it. Showing needs a public name and at least one section, as saved by this call.',
+          'True to show it in the dev workspace and to its talents and parents, false to hide it. Showing needs a public name and a section, as saved by this call.',
         ),
       feedbackFormId: z
         .string()
@@ -995,20 +1132,75 @@ export const ADMIN_API_OPERATIONS = {
               .describe(
                 'The words this event reads the activity aloud with, when the catalogue name does not fit the format. Wording only: every figure keeps the catalogue label.',
               ),
+            day: z
+              .string()
+              .refine(isCalendarDay, 'A real calendar day, e.g. "2026-10-07".')
+              .nullable()
+              .optional()
+              .describe(
+                'YYYY-MM-DD, one day of the event to offer it on only; null or omitted offers it on every day.',
+              ),
+            slot: z
+              .enum(['morning', 'afternoon'])
+              .nullable()
+              .optional()
+              .describe(
+                'With day, the half of it to offer it on (afternoon from 13:00, campus time); null or omitted, the whole day.',
+              ),
           }),
         )
         .optional()
         .describe(
-          'The complete ordered list of online activities this event offers, in the order a talent sees them, as config_event_detail returns it; anything left out is no longer offered, an empty list offers none.',
+          'The complete ordered list of online activities this event offers, in the order a talent sees them, as config_event_detail returns it; anything left out is no longer offered, an empty list offers none. Activities offered at the same moment are presented to talents as a choice.',
+        ),
+      signupUrl: z
+        .string()
+        .min(1, 'Send null to remove it.')
+        .nullable()
+        .optional()
+        .describe(
+          "https sign-up form behind « Je m'inscris ». Null removes it.",
+        ),
+      hero: z
+        .strictObject({
+          invitation: heroStage
+            .nullable()
+            .optional()
+            .describe(
+              'Not enrolled, while the campus puts it forward. Defaults: event name, an invitation, « Je m’inscris ».',
+            ),
+          enrolled: heroStage
+            .nullable()
+            .optional()
+            .describe(
+              'Enrolled, until it starts. Defaults: « On a hâte de te voir », « Ajouter à mon agenda ».',
+            ),
+          live: heroWords
+            .nullable()
+            .optional()
+            .describe(
+              'Heads the subjects while it runs. Defaults: the subject name if only one, « Accéder au sujet ».',
+            ),
+        })
+        .optional()
+        .describe(
+          "Its talents' home hero per stage: sent whole, null restores the mockup's words, left out untouched. Pictures copied like write_workshop's cover.",
         ),
     },
     run: (params) => writeEventConfig(params),
   }),
 
   write_feedback_form: defineWrite({
+    repeat: {
+      safe: false,
+      because:
+        'creating one (no formId) makes another form each time, so keep the formId it answers with; on an existing form a retried apply no longer matches its digest',
+    },
+    destructive: true,
+    openWorld: true,
     twoStep: true,
     description:
-      'Create a feedback form, or replace one whole. Read it first with config_feedback_forms and its formId, change what must change, and send everything back: whatever is left out is removed. Without planDigest it answers with the form as it stands, the form that would replace it, and a planDigest; the apply is refused if the form was edited or answered in between. Once a form has responses its structure is frozen: wording and settings still change, but adding, removing or reordering a section, question or option, or changing what a question collects (key, type, required, identity field, input kind, selection bounds) is refused; copy it with write_feedback_form_copy, write the copy, then archive the original. A defect a frozen structure already carries is not refused, so wording, settings and archiving stay possible. The rules stated on the parameters are checked together and every refusal comes back at once. Retire a form by setting status to archived; nothing deletes one. Safe to repeat on an existing form, since a retried apply no longer matches its digest; creating (no formId) is NOT, so keep the formId it answers with. Answers with the form as written, ids included, and an "apercu" sentence linking to its preview.',
+      'Create a feedback form, or replace one whole. Read it first with config_feedback_forms and its formId, change what must change, and send everything back: whatever is left out is removed. Without planDigest it answers with the form as it stands, the form that would replace it, and a planDigest; the apply is refused if the form was edited or answered in between. Once a form has responses its structure is frozen: wording and settings still change, but adding, removing or reordering a section, question or option, or changing what a question collects (key, type, required, identity field, input kind, selection bounds) is refused; copy it with write_feedback_form_copy, write the copy, then archive the original. A defect a frozen structure already carries is not refused, so wording, settings and archiving stay possible. The rules stated on the parameters are checked together and every refusal comes back at once. Nothing deletes a form. Answers with the form as written, ids included, and an "apercu" sentence linking to its preview.',
     shape: {
       formId: z
         .string()
@@ -1019,19 +1211,19 @@ export const ADMIN_API_OPERATIONS = {
         'French, the name staff see in the catalogue.',
       ),
       intro: formFields.intro.describe(
-        "French opening line the persona speaks, may cite {prenom}. Omit for Jump's default greeting.",
+        "French opening line the persona speaks, may cite {prenom} and {canard} (its name). Omit for Jump's default greeting.",
       ),
       outro: formFields.outro.describe(
         "French closing line the persona speaks. Omit for Jump's default goodbye.",
       ),
       personaName: formFields.personaName.describe(
-        'Name the persona introduces itself by. Omit for the default mascot.',
+        "Name the persona introduces itself by. Omit for each talent's own EpiDuck.",
       ),
       personaIconUrl: httpsPictureUrl
         .nullable()
         .optional()
         .describe(
-          'https address of the persona avatar. Jump downloads it and keeps a 256 px still: PNG, JPEG or WebP up to 20 MB, or a GIF up to 6 MB whose first frame is kept, from a public address. Restating the address the icon came from downloads nothing. Null puts the default mascot back. Omit to leave the icon as it is, which is the only way to keep one uploaded on the preview page of the form.',
+          'https address of the persona avatar. Jump downloads it and keeps a 256 px still: PNG, JPEG or WebP up to 20 MB, or a GIF up to 6 MB whose first frame is kept, from a public address. Restating the address the icon came from downloads nothing. Null gives the avatar back to EpiDuck. Omit to leave the icon as it is, which is the only way to keep one uploaded on the preview page of the form.',
         ),
       status: formFields.status.describe(
         'draft while it is being written, published to accept responses, archived to retire it.',
@@ -1043,7 +1235,7 @@ export const ADMIN_API_OPERATIONS = {
         'Anybody with the public link can answer it. Requires an e-mail identity question once published.',
       ),
       dashboardNudge: formFields.dashboardNudge.describe(
-        'The talent dashboard reminds connected talents to answer it. Requires allowsAuthenticatedAccess.',
+        `The duck asks connected talents to answer it, up to ${FEEDBACK_ASKED_DAYS} days after their last event. Requires allowsAuthenticatedAccess.`,
       ),
       questions: z
         .array(feedbackQuestion)
@@ -1079,8 +1271,15 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_feedback_form_copy: defineWrite({
+    repeat: {
+      safe: false,
+      because:
+        'every call makes another copy, so keep the formId it answers with',
+    },
+    destructive: false,
+    openWorld: false,
     description:
-      'Copy a feedback form whole into a new draft: the same sections, questions, options, persona and icon, none of its responses. The copy starts as a draft, closed to the public, with no dashboard nudge, and its title ends in « (copie) ». NOT safe to repeat: every call makes another copy, so keep the formId it answers with. Answers with the copy, ids included, and an "apercu" sentence linking to its preview.',
+      'Copy a feedback form whole into a new draft: the same sections, questions, options, persona and icon, none of its responses. The copy starts as a draft, closed to the public, with no dashboard nudge, and its title ends in « (copie) ». Answers with the copy, ids included, and an "apercu" sentence linking to its preview.',
     shape: {
       formId: z
         .string()
@@ -1091,8 +1290,14 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_diploma_template: defineWrite({
+    repeat: {
+      safe: true,
+      because: 'the same code and the same design leave one certificate',
+    },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create or replace a certificate design, identified by its code: a code that does not exist yet creates one, an existing code replaces it. Refused, saying what is wrong, if it uses an unknown placeholder, references anything remote, carries markup that cannot be printed, or does not render. Safe to repeat: the same code and the same design leave one certificate. Answers with what was stored (code, label, page size), whether anything changed, what a printed page weighs (reported, never refused), and an "apercu" sentence carrying a link to its preview, to quote as the preview operation says. The design itself is not repeated: config_diploma_templates returns it.',
+      'Create or replace a certificate design, identified by its code: a code that does not exist yet creates one, an existing code replaces it. Refused, saying what is wrong, if it uses an unknown placeholder, references anything remote, carries markup that cannot be printed, or does not render. Answers with what was stored (code, label, page size), whether anything changed, what a printed page weighs (reported, never refused), and an "apercu" sentence carrying a link to its preview, to quote as the preview operation says. The design itself is not repeated: config_diploma_templates returns it.',
     shape: {
       code: z
         .string()
@@ -1140,8 +1345,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_workshop_instance: defineWrite({
+    repeat: { safe: true, because: 'the same call leaves the same instance' },
+    destructive: true,
+    openWorld: false,
     description:
-      "Declare or update one CTFd instance, the host online activities run on, identified by its slug: a slug that does not exist yet creates one, an existing slug updates its address. It says where Jump sends a talent and which supervisor code the catalogue shows; what the instance serves is write_workshop. The instance's /admin/workshop/jump page prints this call filled in: run that rather than typing values. Safe to repeat: the same call leaves the same instance. Answers with the instance before and after.",
+      "Declare or update one CTFd instance, the host online activities run on, identified by its slug: a slug that does not exist yet creates one, an existing slug updates its address. It says where Jump sends a talent and which supervisor code the catalogue shows; what the instance serves is write_workshop. The instance's /admin/workshop/jump page prints this call filled in: run that rather than typing values.",
     shape: {
       instance: z
         .string()
@@ -1172,7 +1380,10 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_workshop: defineWrite({
-    description: `Declare or update one online activity, the content a CTFd instance serves, identified by its slug: what a talent reads (its French name), the instance serving it, whether it is offered, how it presents itself on the talent dashboard (its cover) and how the subject catalogue of the dev space files it (level, notions, domains). The catalogue shows an activity once it is offered and has a tagline, a level, a domain and a picture, and its instance a supervisor code (write_workshop_instance); config_workshops says what each one still lacks. A slug that does not exist yet creates one; on an existing one only the fields you pass change. When an instance moves on to another content, declare that content as a new activity on the same instance and retire the old one with enabled false: every talent keeps the XP of the content they walked, filed under its own slug. It authors no subject content. The cover is a tagline (the one line its hero leads with, in place of the activity's name) and up to three pictures given as https addresses, which Jump downloads and copies so a talent's browser never loads anything from another host: media is the main visual, poster an optional still shown in its place to talents who reduce motion (without one, an animated visual shows its own first frame), mascot the subject's character. ${PICTURE_RULES} All or nothing: if one picture cannot be copied, nothing changes and the refusal says which and why. Safe to repeat: the same call leaves the same activity. Answers with the activity before and after.`,
+    repeat: { safe: true, because: 'the same call leaves the same activity' },
+    destructive: true,
+    openWorld: true,
+    description: `Declare or update one online activity, the content a CTFd instance serves, identified by its slug: what a talent reads (its French name), the instance serving it, whether it is offered, how it presents itself on the talent dashboard (its cover) and how the subject catalogue of the dev space files it (level, notions, domains). The catalogue shows an activity once it is offered and has a tagline, a level, a domain and a picture, and its instance a supervisor code (write_workshop_instance); config_workshops says what each one still lacks. When an instance moves on to another content, declare that content as a new activity on the same instance and retire the old one with enabled false: every talent keeps the XP of the content they walked, filed under its own slug. It authors no subject content. Jump copies the cover's pictures. ${PICTURE_RULES} All or nothing: if one picture cannot be copied, nothing changes and the refusal says which and why.`,
     shape: {
       slug: z
         .string()
@@ -1257,8 +1468,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_workshop_domain: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create or update one domain of the subject catalogue by its key: a new key creates one (label required), on an existing one only the fields you pass change. To remove one, archive it: no activity is filed under it any more, those that carry it keep it. There is no delete. An activity gets its domains from write_workshop. Safe to repeat. Answers with the domain before and after.',
+      'Create or update one domain of the subject catalogue by its key: a new key creates one (label required), on an existing one only the fields you pass change. To remove one, archive it: no activity is filed under it any more, those that carry it keep it. There is no delete. An activity gets its domains from write_workshop.',
     shape: {
       domainKey: z
         .string()
@@ -1290,7 +1504,10 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_talent_home_note: defineWrite({
-    description: `Set or clear one campus's note on its talents' home (« le mot du campus »), the one message in the news card (« Actualités ») of every talent whose campus it is (a talent's campus is the one of their latest-dated event, upcoming ones included): welcome words, the next dates, a Discord link, pictures. The page adds no label or title of its own, so open with a heading when the message needs one. Markdown: headings, lists, emphasis, links to https:// or mailto:, and pictures written ![what it shows](https://…), at most ${TALENT_HOME_NOTE_MAX_IMAGES}. Jump copies each picture and talents see the copy, drawn whole and bounded in size in the card, larger when they open the message; the note keeps the address as written. ${PICTURE_RULES} Raw HTML is refused rather than stripped, so what is stored is exactly what talents read. At most ${TALENT_HOME_NOTE_MAX} characters, not counting the pictures' addresses. All or nothing: if one picture cannot be copied, nothing changes and the refusal says which and why. Pass markdown null to remove it. Safe to repeat: the same text leaves the same note. Answers with the note before and after.`,
+    repeat: { safe: true, because: 'the same text leaves the same note' },
+    destructive: true,
+    openWorld: true,
+    description: `Set or clear one campus's note on its talents' home (« le mot du campus »), the one message in the news card (« Actualité ») of every talent whose campus it is (a talent's campus is the one of their latest-dated event, upcoming ones included): welcome words, the next dates, a Discord link, pictures. The page adds no label or title of its own, so open with a heading when the message needs one. Markdown: headings, lists, emphasis, links to https:// or mailto:, and pictures written ![what it shows](https://…), at most ${TALENT_HOME_NOTE_MAX_IMAGES}. Jump copies each picture and talents see the copy, drawn whole and bounded in size in the card, larger when they open the message; the note keeps the address as written. ${PICTURE_RULES} Raw HTML is refused rather than stripped, so what is stored is exactly what talents read. At most ${TALENT_HOME_NOTE_MAX} characters, not counting the pictures' addresses. All or nothing: if one picture cannot be copied, nothing changes and the refusal says which and why.`,
     shape: {
       campus: z.string().min(1).describe('Campus name, e.g. "Lille".'),
       markdown: z
@@ -1304,46 +1521,63 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_talent_home_highlight: defineWrite({
-    description: `Set or clear the one event a campus puts forward on its talents' home, with a button that opens the sign-up form in a new tab: a JPO, the next Coding Club, a camp. It leads the home's blue hero on any day the talent has no activity. It is chosen by hand, never taken from Salesforce. Give title, summary and url to set it, and all three null with a null date to remove it; anything in between is refused. imageUrl is optional: an https picture Jump copies. ${PICTURE_RULES} Omitted, the highlight has none, and a picture that cannot be copied refuses the whole write. A dated highlight hides itself once its day has passed on the campus clock, so nothing has to be cleaned up afterwards, and a day already past is refused. Safe to repeat: the same values leave the same highlight. Answers with the highlight before and after.`,
+    repeat: { safe: true, because: 'the same values leave the same row' },
+    destructive: true,
+    openWorld: true,
+    description: `Set or clear what a campus puts forward on its talents' home. Two halves, patch semantics (omitted: unchanged, null: cleared). eventId: one of the campus's own events, activated (visible), not past its first day, with a publicName and a signupUrl; the event then keeps its signupUrl until the campus stops pointing at it, and deactivating it takes it off the home (an event already pointed at is accepted again as it is); the hero invites talents not enrolled in it until the end of its first day, in the event's own words and picture (write_event_config hero.invitation), and tells enrolled ones they are expected. invitation: the generic invitation, the fallback when no event shows (e.g. « Les Ateliers TECH », all year). There is no date. Jump copies the invitation's picture. ${PICTURE_RULES} A picture that cannot be copied refuses the whole write.`,
     shape: {
       campus: z.string().min(1).describe('Campus name, e.g. "Lille".'),
-      title: z
+      eventId: z
         .string()
-        .max(HIGHLIGHT_TITLE_MAX)
+        .min(1)
         .nullable()
+        .optional()
         .describe(
-          'What the event is, in French, at most 80 characters, e.g. "Recode le jeu Snake en JS".',
+          `${handleDescribe('eventId')} Null stops putting it forward.`,
         ),
-      summary: z
-        .string()
-        .max(HIGHLIGHT_SUMMARY_MAX)
+      invitation: z
+        .strictObject({
+          title: z
+            .string()
+            .max(HERO_TITLE_MAX)
+            .describe('French, e.g. "Les Ateliers TECH".'),
+          text: z
+            .string()
+            .max(HERO_TEXT_MAX)
+            .describe(
+              'What happens and why come, in French addressing the talent as « tu ».',
+            ),
+          url: z
+            .string()
+            .describe('The sign-up form or agenda page, https only.'),
+          buttonLabel: z
+            .string()
+            .max(HERO_BUTTON_MAX)
+            .nullable()
+            .optional()
+            .describe('Null for « Je m’inscris ».'),
+          imageUrl: pictureUrl(
+            'https address of a picture shown beside the title. Omit for none.',
+          ),
+        })
         .nullable()
+        .optional()
         .describe(
-          'What happens there and why come, in French addressing the talent as « tu », at most 300 characters.',
+          'The whole generic invitation; null removes it and its picture.',
         ),
-      date: z
-        .string()
-        .refine(isCalendarDay, 'A real calendar day, e.g. "2026-10-07".')
-        .nullable()
-        .describe(
-          "The event's day, YYYY-MM-DD, shown on the hero until the end of that day. null for an invitation with no day: none is shown and it stays until rewritten. Never omitted.",
-        ),
-      url: z
-        .string()
-        .nullable()
-        .describe(
-          'The sign-up form, https only, e.g. "https://www.epitech.eu/inscription-atelier-programmation-informatique/?CampaignId=701Sm00000xAuQMIA0".',
-        ),
-      imageUrl: pictureUrl(
-        'https address of a picture of the event, shown in the hero beside its title. Omit for none, and always omit it when clearing.',
-      ),
     },
     run: (params) => writeTalentHomeHighlight(params),
   }),
 
   write_closing_question: defineWrite({
+    repeat: {
+      safe: true,
+      because: 'the same key and the same content leave one question',
+    },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create or replace one question of the closing bank, identified by its key: a key that does not exist yet creates one, an existing key replaces it. Refused, saying what is wrong, if it uses an unknown valence or pictogram, or if it changes the type or drops an option of a question students have already answered. Wording stays editable on purpose. Safe to repeat: the same key and the same content leave one question. Answers with the question before and after.',
+      'Create or replace one question of the closing bank, identified by its key: a key that does not exist yet creates one, an existing key replaces it. Refused, saying what is wrong, if it uses an unknown valence or pictogram, or if it changes the type or drops an option of a question students have already answered. Wording stays editable on purpose.',
     shape: {
       questionKey: z
         .string()
@@ -1430,9 +1664,16 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_closing_template: defineWrite({
+    repeat: {
+      safe: true,
+      because:
+        'an apply retried after it has landed is refused, since the digest no longer matches the world',
+    },
+    destructive: true,
+    openWorld: false,
     twoStep: true,
     description:
-      'Create or replace a closing grid, identified by its key: which bank questions it asks, in which sections, in what order. Call it WITHOUT planDigest first: it answers with the grid as it stands, the composition that would replace it, and a planDigest. Show that to the human, then call again with the digest to apply. The apply is refused if the grid has been recomposed in between, because a grid is replaced whole and the other edit would be lost without a trace. Refused too if it names a question that does not exist or has been retired, asks the same one twice, marks more than one as quotable, or asks nothing at all. Composing a grid never touches an answer already recorded. Retrying an apply after it has landed is refused rather than repeated, since the digest no longer matches the world. Answers with the composition before and after.',
+      'Create or replace a closing grid, identified by its key: which bank questions it asks, in which sections, in what order. Call it WITHOUT planDigest first: it answers with the grid as it stands, the composition that would replace it, and a planDigest. The apply is refused if the grid has been recomposed in between, because a grid is replaced whole and the other edit would be lost without a trace. Refused too if it names a question that does not exist or has been retired, asks the same one twice, marks more than one as quotable, or asks nothing at all. Composing a grid never touches an answer already recorded.',
     shape: {
       templateKey: z
         .string()
@@ -1493,8 +1734,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_event_template: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create, edit or archive one event-configuration preset, by its name. It starts from the event named by eventId if given (capturing it as it stands), else from the preset as stored; the fields you pass are then laid over it, with the same patch semantics as write_event_config. So a preset can be written from values alone, or captured from an event and adjusted in one call. Creating one needs eventId or modules. To retire one, archive it: there is no delete. Safe to repeat. Answers with the preset before and after.',
+      'Create, edit or archive one event-configuration preset, by its name. It starts from the event named by eventId if given (capturing it as it stands), else from the preset as stored; the fields you pass are then laid over it, with the same patch semantics as write_event_config. So a preset can be written from values alone, or captured from an event and adjusted in one call. Creating one needs eventId or modules. To retire one, archive it: there is no delete.',
     shape: {
       name: z
         .string()
@@ -1602,8 +1846,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_event_category: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create or update one event category by its key: a new key creates one (label and color required), on an existing one only the fields you pass change. To remove one, archive it: no event is given it any more, those that carry it keep it. There is no delete. An event gets its category from write_event_config or bulk_event_config. Safe to repeat. Answers with the category before and after.',
+      'Create or update one event category by its key: a new key creates one (label and color required), on an existing one only the fields you pass change. To remove one, archive it: no event is given it any more, those that carry it keep it. There is no delete. An event gets its category from write_event_config or bulk_event_config.',
     shape: {
       categoryKey: z
         .string()
@@ -1631,6 +1878,12 @@ export const ADMIN_API_OPERATIONS = {
         .describe(
           'Its colour on the calendar, #rrggbb. Pick one the other categories do not use, so the two stay apart at a glance. Required to create one.',
         ),
+      keyEvent: z
+        .boolean()
+        .optional()
+        .describe(
+          "True for a key event (événement clé), a kind that weighs in a talent's journey, e.g. the stage de seconde: its events are starred in the talent's parcours. Display only.",
+        ),
       archived: z
         .boolean()
         .optional()
@@ -1641,9 +1894,136 @@ export const ADMIN_API_OPERATIONS = {
     run: (params) => writeEventCategory(params),
   }),
 
-  write_email_action: defineWrite({
+  write_badge: defineWrite({
+    repeat: {
+      safe: true,
+      because:
+        'the same fields write the same badge, a retried apply is refused as stale rather than awarding twice, and a removed key is refused as unknown',
+    },
+    destructive: true,
+    openWorld: false,
+    twoStep: true,
     description:
-      'Choose the mail template one transactional mail sends from. Refused for a template missing a variable the mail cannot do without, and for unlinking such a mail. Safe to repeat. Answers with the link before and after.',
+      'Create a talent badge, or change how it reads and how it is drawn, by its key. Every talent whose counter reaches the rule (counter, threshold, filters) earns it on their own and keeps it for good, even once the counter goes back down or the badge is archived. The rule is fixed once the badge exists: to change it, remove the badge if nobody holds it yet and write it again, or else archive it and create another. Without planDigest it answers with the badge as it stands, as it would be, how many talents would receive it now (newHolders), each of whom their duck announces it to on his stage at their next visit, the events or activities its filters keep (covers) and a planDigest: show both to the human before applying and check every name in covers against the condition, since an award is never taken back. remove deletes a badge nobody holds, freeing its key and label, and the lines the duck says about it go with it, each listed by its dry run (deletesLines) so they can be written again; once held, archive it instead: nobody earns it any more and those who did keep it. To draw a badge before anybody receives it, create it with archived true (nobody is awarded or shown an archived badge they do not hold), check config_badge_preview, redraw it as needed, then unarchive it, which is when newHolders counts who receives it. Then write its two lines in the voice of the duck, in the tone of the other badges (write_mascot_line, badgeEarned and badgeToEarn): without one the duck reads the condition, which is the rule and reads flat beside them. He says the badgeEarned line when he announces the badge and whenever its holder clicks it.',
+    shape: {
+      badgeKey: z
+        .string()
+        .max(BADGE_KEY_MAX)
+        .regex(
+          CATALOGUE_KEY_PATTERN,
+          'Lowercase letters, digits and hyphens only, e.g. "coding-club-5".',
+        )
+        .describe(
+          `${handleDescribe('badgeKey')} Creates or updates by it. Chosen once and never changed: rename the label instead.`,
+        ),
+      label: z
+        .string()
+        .trim()
+        .min(1)
+        .max(BADGE_LABEL_MAX)
+        .optional()
+        .describe(
+          'The badge\'s name in French, as the talent reads it, e.g. "Addict". Required to create one.',
+        ),
+      condition: z
+        .string()
+        .trim()
+        .min(1)
+        .max(BADGE_CONDITION_MAX)
+        .optional()
+        .describe(
+          'Exactly what earns it, in French, as a talent reads it: the act, the number and where, e.g. "Venir à 5 Coding Clubs", never a hint ("Être un habitué"). The duck says it when the badge has no line for its state (write_mascot_line), earned or still to earn, so it is the rule, not a sentence about its holder. Required to create one.',
+        ),
+      group: z
+        .enum(BADGE_GROUP_KEYS as [string, ...string[]])
+        .optional()
+        .describe(
+          'Its family, which orders the collection without being shown: parcours (the events a talent came to) first, then succes (what they achieved), then wtf (the playful ones), each in the order its badges were created. Required to create one.',
+        ),
+      art: z
+        .string()
+        .min(1)
+        .max(BADGE_ART_MAX)
+        .optional()
+        .describe(
+          `Its sticker, drawn as the inside of an SVG with no <svg> root, in a ${BADGE_ART_SIZE}x${BADGE_ART_SIZE} square that talents see at 64 px. Like the mockup's: one bold flat shape filling the square, outlined in thick white (stroke "#ffffff", stroke-width 5), a pictogram or a few big characters on it, no gradient. Elements: g, path, circle, ellipse, rect, polygon, polyline, line, text, tspan. Attributes: geometry, transform and presentation (fill, stroke..., opacity, font-size, letter-spacing, text-anchor), font-family ${BADGE_ART_FONTS.map((f) => `"${f}"`).join(' or ')} only. No id, style, href, url() or script: refused, naming what. Colours: #013afb, #00ff97, #ff1ef7, #ff5f3a, #0b0d14, #ffffff. Draw it earned: an unearned badge is shown as its silhouette. Required to create one.`,
+        ),
+      counter: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          `${handleDescribe('badgeCounterKey')} What the rule counts. Required to create one, fixed after.`,
+        ),
+      threshold: z
+        .number()
+        .int()
+        .min(1)
+        .optional()
+        .describe(
+          'The count a talent reaches to earn it, e.g. 5 for five Coding Clubs. Required to create one, fixed after.',
+        ),
+      eventIds: z
+        .array(z.string().min(1))
+        .optional()
+        .describe(
+          `${handleDescribe('eventId')} Counts only these events, when the counter takes the events filter, so never a later edition: a format that comes back takes a category. Fixed once the badge exists.`,
+        ),
+      categoryKeys: z
+        .array(z.string().min(1))
+        .optional()
+        .describe(
+          `${handleDescribe('eventCategoryKey')} Counts every event of one of these categories, archived ones included, those it will be given too, when the counter takes the categories filter. When no category holds exactly the events the condition names, create one (write_event_category) and move them into it (bulk_event_config) rather than take a wider one. Fixed once the badge exists.`,
+        ),
+      domains: z
+        .array(z.string().min(1))
+        .optional()
+        .describe(
+          `${handleDescribe('workshopDomainKey')} Counts only the activities filed under one of these domains, archived ones included, when the counter takes the domains filter. Fixed once the badge exists.`,
+        ),
+      periodFrom: z
+        .string()
+        .refine(isCalendarDay, 'A real calendar day, e.g. "2026-01-01".')
+        .nullable()
+        .optional()
+        .describe(
+          'Counts only the events whose first day is on or after this day, in their campus, when the counter takes the period filter. Null for no start. Fixed once the badge exists.',
+        ),
+      periodTo: z
+        .string()
+        .refine(isCalendarDay, 'A real calendar day, e.g. "2026-12-31".')
+        .nullable()
+        .optional()
+        .describe(
+          'Counts only the events whose first day is on or before this day, inclusive. Null for no end. Fixed once the badge exists.',
+        ),
+      archived: z
+        .boolean()
+        .optional()
+        .describe(
+          'True to archive it, false to unarchive it. Omit to leave it as it stands.',
+        ),
+      remove: z
+        .literal(true)
+        .optional()
+        .describe(
+          'Delete the badge, refused while any talent holds it. Every other field is ignored.',
+        ),
+      planDigest: z
+        .string()
+        .optional()
+        .describe('Digest returned by the dry run. Omit to get a dry run.'),
+    },
+    run: (params, ctx) =>
+      writeBadge(params as Parameters<typeof writeBadge>[0], ctx),
+  }),
+
+  write_email_action: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
+    description:
+      'Choose the mail template one transactional mail sends from. Refused for a template missing a variable the mail cannot do without, and for unlinking such a mail.',
     shape: {
       emailAction: z
         .enum(EMAIL_ACTION_KEYS as [string, ...string[]])
@@ -1659,8 +2039,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_interest: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      "Create, rename or archive one centre d'intérêt. Without interestId it creates one; with it, only the fields you pass change. Archived, it is no longer offered and its talents keep it; there is no delete. Safe to repeat. Answers with it before and after.",
+      "Create, rename or archive one centre d'intérêt. Without interestId it creates one; with it, only the fields you pass change. Archived, it is no longer offered and its talents keep it; there is no delete.",
     shape: {
       interestId: z
         .string()
@@ -1704,9 +2087,76 @@ export const ADMIN_API_OPERATIONS = {
     run: (params) => writeInterest(params),
   }),
 
+  write_mascot_line: defineWrite({
+    repeat: {
+      safe: false,
+      because:
+        'without mascotLineId every call adds another line, so keep the id it answers with; an update is safe to repeat',
+    },
+    destructive: true,
+    openWorld: false,
+    description: `Create, rewrite, date or archive one line EpiDuck says, common to every campus. Without mascotLineId it creates one at a moment; with it, only the fields you pass change. Lines are French and say "tu" to a talent, often a minor: short, warm, no developer jargon, never a reproach, never at the talent's expense. At most ${MASCOT_LINE_MAX} characters. There is no delete: archive it.`,
+    shape: {
+      mascotLineId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(handleDescribe('mascotLineId')),
+      moment: z
+        .enum(MASCOT_MOMENT_KEYS as [string, ...string[]])
+        .optional()
+        .describe(
+          `${handleDescribe('mascotMomentKey')} Required to create one, never changed after.`,
+        ),
+      badgeKey: z
+        .string()
+        .min(1)
+        .nullable()
+        .optional()
+        .describe(
+          `${handleDescribe('badgeKey')} The badge a line of badgeEarned or badgeToEarn is about: required for those two moments, null for any other, never changed after. A badgeEarned line is said when the duck announces the badge to the talent who earns it, and again each time they click it in their collection, so it must read true on the day and a year later. A badgeToEarn line says exactly what earns it, as its condition does (the act, the number, where): a talent reads it to know what to do, and "encore quelques…" tells them nothing.`,
+        ),
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .optional()
+        .describe(
+          'The line as the talent reads it. May cite only the tokens its moment lists, e.g. {prenom}. Required to create one.',
+        ),
+      startsOn: z
+        .string()
+        .refine(isCalendarDay, 'A real calendar day, e.g. "2026-12-01".')
+        .nullable()
+        .optional()
+        .describe(
+          'First day the line is said, inclusive. Null for no start. Omit to leave it as it stands.',
+        ),
+      endsOn: z
+        .string()
+        .refine(isCalendarDay, 'A real calendar day, e.g. "2026-12-24".')
+        .nullable()
+        .optional()
+        .describe(
+          'Last day the line is said, inclusive. Null for no end. Omit to leave it as it stands.',
+        ),
+      archived: z
+        .boolean()
+        .optional()
+        .describe(
+          'True to archive it, false to unarchive it. Omit to leave it as it stands.',
+        ),
+    },
+    run: (params) =>
+      writeMascotLine(params as Parameters<typeof writeMascotLine>[0]),
+  }),
+
   write_campus: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      'Create a campus or change its configuration, by name: an unknown name creates one, otherwise only the fields you pass change. remove deletes one, refused while anything references it. Safe to repeat. Answers with the campus before and after.',
+      'Create a campus or change its configuration, by name: an unknown name creates one, otherwise only the fields you pass change. remove deletes one, refused while anything references it.',
     shape: {
       campus: z
         .string()
@@ -1757,8 +2207,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_admin_digest_recipient: defineWrite({
+    repeat: { safe: true },
+    destructive: true,
+    openWorld: false,
     description:
-      'Choose whether one admin receives the weekly admin digest, from the next Monday on. Only an admin account can, since its links need a staff session; one who loses the role stops receiving it with nothing to undo. Safe to repeat.',
+      'Choose whether one admin receives the weekly admin digest, from the next Monday on. Only an admin account can, since its links need a staff session; one who loses the role stops receiving it with nothing to undo.',
     shape: {
       address: z.string().min(1).describe(handleDescribe('adminAddress')),
       receivesDigest: z
@@ -1769,8 +2222,14 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_retry_pdf_job: defineWrite({
+    repeat: {
+      safe: true,
+      because: 'a document already generated is refused rather than rebuilt',
+    },
+    destructive: true,
+    openWorld: false,
     description:
-      'Regenerate one onboarding document that failed or got stuck. Sends no message to anyone, it only rebuilds a file. Safe to repeat: a document already generated is refused rather than rebuilt. Answers with the resulting state, including the error if it failed again.',
+      'Regenerate one onboarding document that failed or got stuck. Sends no message to anyone, it only rebuilds a file. Answers with the resulting state, including the error if it failed again.',
     shape: {
       jobId: z.string().min(1).describe(handleDescribe('pdfJobId')),
     },
@@ -1778,7 +2237,14 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_sync_source: defineWrite({
-    description: `Add a Salesforce campaign to the synchronised perimeter, move it to another campus, rename it, or switch it off. Switching off sets a flag, it deletes nothing, so it can be switched back on. Safe to repeat: this is an upsert on the campaign id, so the same call twice leaves the same row. Adding one requires both campus and kind; changing an existing one only sends what changes. Takes effect at ${NEXT_WORKER_WAKE_UP}.`,
+    repeat: {
+      safe: true,
+      because:
+        'this is an upsert on the campaign id, so the same call twice leaves the same row',
+    },
+    destructive: true,
+    openWorld: false,
+    description: `Add a Salesforce campaign to the synchronised perimeter, move it to another campus, rename it, or switch it off. Switching off sets a flag, it deletes nothing, so it can be switched back on. Adding one requires both campus and kind; changing an existing one only sends what changes. Takes effect at ${NEXT_WORKER_WAKE_UP}.`,
     shape: {
       salesforceCampaignId: z
         .string()
@@ -1816,8 +2282,11 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_sync_member_status: defineWrite({
+    repeat: { safe: true, because: 'an upsert on the word' },
+    destructive: true,
+    openWorld: false,
     description:
-      'Add a Salesforce member status to the words Jump knows, or change whether newly created events show it and count it as a visit. A word Jump does not know is masked everywhere and reported by stats_sync_health; adding it stops the report but shows it on no existing event: write_event_config or bulk_event_config does that. Safe to repeat: an upsert on the word. Nothing is ever deleted.',
+      'Add a Salesforce member status to the words Jump knows, or change whether newly created events show it and count it as a visit. A word Jump does not know is masked everywhere and reported by stats_sync_health; adding it stops the report but shows it on no existing event: write_event_config or bulk_event_config does that. Nothing is ever deleted.',
     shape: {
       memberStatus: z
         .string()
@@ -1842,7 +2311,10 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   write_sync_cadence: defineWrite({
-    description: `How often one synchronisation pass runs, in minutes. The incremental pass keeps data fresh; the full pass is the only one that detects a member removed in Salesforce, so spacing it out delays deletions. For one pass now, use ops_request_sync: a lowered cadence stays until someone raises it. Safe to repeat: the same value twice is the same row. Takes effect at ${NEXT_WORKER_WAKE_UP}.`,
+    repeat: { safe: true, because: 'the same value twice is the same row' },
+    destructive: true,
+    openWorld: false,
+    description: `How often one synchronisation pass runs, in minutes. The incremental pass keeps data fresh; the full pass is the only one that detects a member removed in Salesforce, so spacing it out delays deletions. For one pass now, use ops_request_sync: a lowered cadence stays until someone raises it. Takes effect at ${NEXT_WORKER_WAKE_UP}.`,
     shape: {
       mode: z
         .enum(['full', 'incremental'])
@@ -1862,7 +2334,13 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_request_sync: defineWrite({
-    description: `Ask the synchronisation worker for one pass of the given kind at ${NEXT_WORKER_WAKE_UP}, without changing any cadence. Use it when someone needs a change made in Salesforce to reach Jump now rather than at the next scheduled pass. The request is satisfied by the first successful pass that starts after it, after which the configured cadences apply again with nothing to restore; a pass that fails leaves it pending. stats_sync_health shows whether a request is pending and what the worker will do next. Safe to repeat: asking again before it runs still yields one pass.`,
+    repeat: {
+      safe: true,
+      because: 'asking again before it runs still yields one pass',
+    },
+    destructive: true,
+    openWorld: false,
+    description: `Ask the synchronisation worker for one pass of the given kind at ${NEXT_WORKER_WAKE_UP}, without changing any cadence. Use it when someone needs a change made in Salesforce to reach Jump now rather than at the next scheduled pass. The request is satisfied by the first successful pass that starts after it, after which the configured cadences apply again with nothing to restore; a pass that fails leaves it pending. stats_sync_health shows whether a request is pending and what the worker will do next.`,
     shape: {
       mode: z
         .enum(['full', 'incremental'])
@@ -1874,7 +2352,13 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_release_prune_hold: defineWrite({
-    description: `Confirm that the enrolments a full synchronisation pass held back on one event really are gone, so the next full pass deletes them. A full pass only deletes enrolments missing from Salesforce when the roster it received is complete; otherwise it keeps them and lists the event in stats_sync_health (prunesHeld). Use this when the campaign was genuinely emptied in Salesforce. Only a hold over an empty roster can be released: one over members Jump could not match is lifted once those contacts are completed in Salesforce, after which the next full pass prunes by itself. It deletes nothing by itself: the next full pass applies the deletions if the roster it receives is still empty. That pass comes at the full cadence; ops_request_sync with mode "full" brings it forward to ${NEXT_WORKER_WAKE_UP}. Safe to repeat: releasing an already released hold changes nothing. Refused when the event has no held deletions, or when the held roster was not empty.`,
+    repeat: {
+      safe: true,
+      because: 'releasing an already released hold changes nothing',
+    },
+    destructive: true,
+    openWorld: false,
+    description: `Confirm that the enrolments a full synchronisation pass held back on one event really are gone, so the next full pass deletes them. A full pass only deletes enrolments missing from Salesforce when the roster it received is complete; otherwise it keeps them and lists the event in stats_sync_health (prunesHeld). Use this when the campaign was genuinely emptied in Salesforce. Only a hold over an empty roster can be released: one over members Jump could not match is lifted once those contacts are completed in Salesforce, after which the next full pass prunes by itself. It deletes nothing by itself: the next full pass applies the deletions if the roster it receives is still empty. That pass comes at the full cadence; ops_request_sync with mode "full" brings it forward to ${NEXT_WORKER_WAKE_UP}. Refused when the event has no held deletions, or when the held roster was not empty.`,
     shape: {
       eventId: z.string().min(1).describe(handleDescribe('eventId')),
     },
@@ -1882,7 +2366,14 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_resolve_schools: defineWrite({
-    description: `Retry the national directory lookup for high schools Jump only knows by a fallback name, so they stop being invisible in the reach figures. Touches at most ${SCHOOL_RESOLVE_LIMIT} per call. Safe to repeat: a school that resolves drops out of the queue, one the directory still does not know is simply retried.`,
+    repeat: {
+      safe: true,
+      because:
+        'a school that resolves drops out of the queue, one the directory still does not know is simply retried',
+    },
+    destructive: true,
+    openWorld: true,
+    description: `Retry the national directory lookup for high schools Jump only knows by a fallback name, so they stop being invisible in the reach figures. Touches at most ${SCHOOL_RESOLVE_LIMIT} per call.`,
     shape: {
       limit: z.coerce
         .number()
@@ -1896,8 +2387,14 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_reset_closing: defineWrite({
+    repeat: {
+      safe: true,
+      because: 'a second call finds no closing and is refused',
+    },
+    destructive: true,
+    openWorld: false,
     description:
-      'Discard one closing so a fresh one can be conducted. NOT safe to repeat and NOT reversible: the answers are deleted, not archived. The closing id is read off the admin closings page; no operation returns one. A reason is required and is kept in the trail.',
+      'Discard one closing so a fresh one can be conducted. Not reversible: the answers are deleted, not archived. The closing id is read off the admin closings page; no operation returns one. A reason is required and is kept in the trail.',
     shape: {
       closingId: z.string().min(1).describe(handleDescribe('closingId')),
       reason: z
@@ -1910,8 +2407,15 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   bulk_event_config: defineWrite({
+    repeat: {
+      safe: true,
+      because:
+        'an apply retried after it has landed is refused, since the digest no longer matches the world',
+    },
+    destructive: true,
+    openWorld: false,
     twoStep: true,
-    description: `Change the configuration of many events in one plan, named by eventIds or matched by a filter: their dev-workspace sections, the Salesforce statuses they show, their category, and whether the dev workspace shows them. Patch semantics: only the fields you pass change. Call it without planDigest for the list of events that would change and how (events that cannot be shown are listed with what they lack, judged after the sections this call sets), then with the planDigest to apply it all in one transaction. At most ${BULK_EVENTS_LIMIT} events per call. Retrying an apply after it has landed is refused rather than repeated, since the digest no longer matches the world.`,
+    description: `Change the configuration of many events in one plan, named by eventIds or matched by a filter: their dev-workspace sections, the Salesforce statuses they show, their category, and whether they are activated (shown in the dev workspace and to their talents and parents). Patch semantics: only the fields you pass change. Call it without planDigest for the list of events that would change and how (events that cannot be shown are listed with what they lack, judged after the sections this call sets), then with the planDigest to apply it all in one transaction. At most ${BULK_EVENTS_LIMIT} events per call.`,
     shape: {
       eventIds: z
         .array(z.string().min(1))
@@ -1983,7 +2487,7 @@ export const ADMIN_API_OPERATIONS = {
         .boolean()
         .optional()
         .describe(
-          'True to show them in the dev workspace, false to hide them.',
+          'True to show them in the dev workspace and to their talents and parents, false to hide them.',
         ),
       planDigest: z
         .string()
@@ -1994,7 +2498,7 @@ export const ADMIN_API_OPERATIONS = {
   }),
 
   ops_api_usage: defineOperation({
-    description: `This API's own call log, aggregated: how many calls over the window, how many were refused or failed, and the breakdown per operation, per token and per day. Also lists the catalogue operations nobody called, the ones with the highest refusal rate, and the operation names callers reached for that do not exist - the last two being where a question this API answers badly, or not at all, shows up. Window defaults to ${API_USAGE_DEFAULT_DAYS} days, ${API_USAGE_MAX_DAYS} maximum.`,
+    description: `This API's own call log, aggregated: how many calls over the window, how many were refused or failed, and the breakdown per operation, per token and per day. Also lists the catalogue operations nobody called, the ones with the highest refusal rate, and the operation names callers reached for that do not exist - the last two being where a question this API answers badly, or not at all, shows up - and how often a refused token got an answer within minutes, overall and per operation, which says whether a refusal's message told it what to do next. Window defaults to ${API_USAGE_DEFAULT_DAYS} days, ${API_USAGE_MAX_DAYS} maximum.`,
     shape: {
       days: z.coerce
         .number()
@@ -2125,7 +2629,7 @@ export const ADMIN_API_OPERATIONS = {
 
   stats_engagement: defineOperation({
     description:
-      'How much the cohort uses the platform: how many earned experience points and their median, the split by internal XP tier, minigame attempts and how many talents ever played, plus which games are in the daily rotation.',
+      'How much the cohort uses the platform: how many earned experience points and their median, the split across the five Jump levels a talent sees (Explorer to Expert), minigame attempts and how many talents ever played, plus which games are in the daily rotation.',
     shape: { schoolYear, campus, eventId },
     run: async (params) => getEngagement(await resolveScope(params)),
   }),

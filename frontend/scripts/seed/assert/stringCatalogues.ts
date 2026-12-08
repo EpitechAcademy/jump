@@ -27,7 +27,8 @@
  *
  * Two vocabularies are deliberately absent because they cannot be reached from a
  * plain `bun` script: `ADMIN_API_OPERATION_NAMES` and the document-type keys in
- * `ONBOARDING_DOCUMENTS` both live in server modules that import `$lib`.
+ * `ONBOARDING_DOCUMENTS` both live in server modules that reach SvelteKit's
+ * `$app/*` modules.
  */
 
 import type { PrismaClient } from '@prisma/client';
@@ -42,6 +43,11 @@ import {
 } from '../../../src/lib/domain/closing';
 import { SF_STATUSES, UNRECOGNISED_SF_STATUS_SAMPLE } from '../world';
 import { INTEREST_KINDS } from '../../../src/lib/domain/interests';
+import { MASCOT_MOMENT_KEYS } from '../../../src/lib/domain/mascot';
+import {
+  BADGE_COUNTER_KEYS,
+  BADGE_GROUP_KEYS,
+} from '../../../src/lib/domain/badges';
 import {
   REGLEMENT_VERSIONS,
   DROIT_IMAGE_VERSIONS,
@@ -164,6 +170,33 @@ const CATALOGUES: readonly Catalogue[] = [
     vocabulary: 'icône d’option de closing',
     columns: [{ table: 'Closing_Option', field: 'icon', ownedBy: EVERY_ROW }],
     values: () => CHOICE_ICON_TOKENS,
+    requireEveryValue: true,
+  },
+  {
+    // Every moment has a line, the migration's defaults included: a moment with
+    // none is silent, which is valid, but a dataset where one is silent never
+    // shows the duck saying it.
+    vocabulary: 'moment du canard',
+    columns: [{ table: 'Mascot_Line', field: 'momentKey', ownedBy: EVERY_ROW }],
+    values: () => MASCOT_MOMENT_KEYS,
+    requireEveryValue: true,
+  },
+  {
+    // Every counter branches a query of its own in `awardDueBadges`, so each
+    // carries a badge to look at; the badges are the generator's own rows.
+    vocabulary: 'compteur de badge',
+    columns: [
+      { table: 'Badge_Definition', field: 'counterKey', ownedBy: EVERY_ROW },
+    ],
+    values: () => BADGE_COUNTER_KEYS,
+    requireEveryValue: true,
+  },
+  {
+    vocabulary: 'groupe de badge',
+    columns: [
+      { table: 'Badge_Definition', field: 'groupKey', ownedBy: EVERY_ROW },
+    ],
+    values: () => BADGE_GROUP_KEYS,
     requireEveryValue: true,
   },
   {

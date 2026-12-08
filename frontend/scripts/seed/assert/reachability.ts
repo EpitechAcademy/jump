@@ -6,9 +6,9 @@
  * and `eventRunsClosings` over the result is what turns "we wrote some
  * timestamps" into "every rung of the ladder is standing on".
  *
- * It is also the honest answer to a design constraint: the services cannot be
- * called from here, because they reach `$lib/server/db` and `$env/dynamic/private`
- * which do not resolve outside Vite. The pure domain functions have no such
+ * It is also the honest answer to a design constraint: the services are not
+ * called from here, many of them reaching SvelteKit's `$app/*` modules, which
+ * resolve only under Vite. The pure domain functions have no such
  * dependency, so the check uses the same code the screens do.
  */
 
@@ -36,7 +36,12 @@ import {
 import {
   ACTIVATION_BLOCKERS,
   activationBlockerKeys,
+  isEventShown,
 } from '../../../src/lib/domain/eventReadiness';
+import {
+  getEventStatus,
+  getLifecycleBounds,
+} from '../../../src/lib/domain/eventLifecycle';
 
 export async function reachabilityFailures(
   prisma: PrismaClient,
@@ -204,6 +209,47 @@ export async function reachabilityFailures(
     }
   }
 
+  // And from a talent's side (#516). The talent's home, planning and
+  // activities read only the events an admin activated, so the example that
+  // shows the gate holding is a talent the dev space counts, enrolled in an
+  // event nobody activated that is not over and carries what those three
+  // screens list: a schedule and a subject. Without one, every seeded talent's
+  // events are shown, and a read that forgets the rule renders the same
+  // screens as one that keeps it.
+  const enrolledWithScreens = await prisma.participation.findMany({
+    where: {
+      talentId: { startsWith: 'sd_' },
+      shownInDevSpace: true,
+      event: {
+        planningSlots: { some: { activityType: { not: 'orga' } } },
+        workshops: { some: {} },
+      },
+    },
+    select: {
+      event: {
+        select: {
+          date: true,
+          endDate: true,
+          devActivatedAt: true,
+          modules: { select: { moduleKey: true } },
+          campus: { select: { timezone: true } },
+        },
+      },
+    },
+  });
+  const hiddenFromItsTalent = enrolledWithScreens.some(
+    ({ event }) =>
+      !isEventShown(event) &&
+      getEventStatus(
+        event,
+        getLifecycleBounds(event.campus.timezone, anchor),
+      ) !== 'past',
+  );
+  if (!hiddenFromItsTalent)
+    failures.push(
+      "Aucun talent inscrit à un événement en cours ou à venir que personne n'a activé, avec un planning et un sujet : rien ne montre que son accueil, son planning et ses activités le taisent",
+    );
+
   // The school-year switcher's own list: at least two years' worth of
   // navigable events, or `SchoolYearMenu` has nothing to switch between.
   // Built from the same `gates` above rather than a second query, and from
@@ -278,8 +324,8 @@ export async function reachabilityFailures(
 
   // The usage coverage matrix masks a campus × fonctionnalité cell below
   // five distinct talent actors in one month (`USAGE_SMALL_CELL_FLOOR` in
-  // `adminStats/featureUsage.ts`, a `$lib/server` module unreachable from
-  // this Vite-free script, which is why the threshold is restated rather
+  // `adminStats/featureUsage.ts`, a server module that reaches `$app/*` and so
+  // is unreachable from this Vite-free script, which is why the threshold is restated rather
   // than imported). A dataset producing only masked cells cannot tell a
   // working mask from a broken query.
   const unmaskedCells = await prisma.$queryRaw<{ count: number }[]>`
@@ -551,6 +597,23 @@ export async function reachabilityFailures(
   if (publicWithoutEmail > 0)
     failures.push(
       `${publicWithoutEmail} soumissions publiques sans e-mail, que l'application refuse`,
+    );
+
+  // A badge is told by a page the talent opened (`ackCelebrations`), so one
+  // marked told before it was awarded, or told to a talent who has not been
+  // back since, is a mark no acknowledgement could have written.
+  const [toldUnseen] = await prisma.$queryRaw<{ count: number }[]>`
+    SELECT COUNT(*)::int AS count
+    FROM "Badge_Award" a JOIN "Talent" t ON t."id" = a."talentId"
+    WHERE a."talentId" LIKE 'sd\_%'
+      AND a."seenAt" IS NOT NULL
+      AND (a."seenAt" < a."awardedAt"
+        OR t."lastActiveAt" IS NULL
+        OR t."lastActiveAt" < a."seenAt")
+  `;
+  if (toldUnseen.count > 0)
+    failures.push(
+      `${toldUnseen.count} badges marqués annoncés avant d'être obtenus, ou à un talent qui n'est pas revenu depuis`,
     );
 
   return failures;

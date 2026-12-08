@@ -1,13 +1,14 @@
-import { prisma } from '$lib/server/db';
-import { mintGameJwt } from '$lib/server/jwt';
-import { MINIGAME_XP_REWARD, minigameRankBonus } from '$lib/domain/xp';
-import { formatPeerName } from '$lib/domain/profile';
-import { grantXp } from '$lib/server/services/xpService';
+import { prisma } from '#lib/server/db.ts';
+import { mintGameJwt } from '#lib/server/jwt.ts';
+import { MINIGAME_XP_REWARD, minigameRankBonus } from '#lib/domain/xp.ts';
+import { formatPeerName } from '#lib/domain/profile.ts';
+import { grantXp } from '#lib/server/services/xpService.ts';
+import { awardDueBadges } from '#lib/server/services/badgeAwards.ts';
 import {
   getGameCatalog,
   scoringTypeFor,
   type CatalogGame,
-} from '$lib/server/services/minigameCatalog';
+} from '#lib/server/services/minigameCatalog.ts';
 import type {
   MinigameAttempt,
   MinigamePublication,
@@ -235,6 +236,7 @@ export async function applyCallback(payload: CallbackPayload): Promise<void> {
   // Invalid runs finalize without reward. Finalize + grant together so the grant
   // and the audit trail can't drift.
   const xpAwarded = payload.valid ? MINIGAME_XP_REWARD : null;
+  const now = new Date();
 
   await prisma.$transaction(async (tx) => {
     await tx.minigameAttempt.update({
@@ -244,7 +246,7 @@ export async function applyCallback(payload: CallbackPayload): Promise<void> {
         score: payload.score,
         chrono: payload.chrono,
         valid: payload.valid,
-        finishedAt: new Date(),
+        finishedAt: now,
         eventId,
         campusId,
         xpAwarded,
@@ -278,11 +280,16 @@ export async function applyCallback(payload: CallbackPayload): Promise<void> {
       attempt.id,
     );
     const rankBonus = minigameRankBonus(rank, fieldSize);
+    // The place is kept whatever it pays: it is the fact the bonus is priced
+    // from, and what a badge counting first places reads (#448).
+    await tx.minigameAttempt.update({
+      where: { id: attempt.id },
+      data: {
+        rankAtFinish: rank,
+        rankXpAwarded: rankBonus > 0 ? rankBonus : null,
+      },
+    });
     if (rankBonus > 0) {
-      await tx.minigameAttempt.update({
-        where: { id: attempt.id },
-        data: { rankXpAwarded: rankBonus },
-      });
       await grantXp(tx, {
         talentId: attempt.talentId,
         source: 'minigame_rank',
@@ -291,54 +298,117 @@ export async function applyCallback(payload: CallbackPayload): Promise<void> {
         campusId,
       });
     }
+
+    // A badge this finish earns arrives with it, not at the next sweep (#448).
+    await awardDueBadges(tx, {
+      now,
+      talentIds: [attempt.talentId],
+      counters: ['xp', 'dailyFirstPlaces'],
+    });
   });
 }
 
 /**
- * Stamp `xpSeenAt` on the talent's awarded-but-unseen attempts so the "+XP"
- * float fires exactly once, whether it played on the daily-training page (right
- * after the win) or on the next dashboard visit. Idempotent: a double-fire or a
- * stale tab is harmless.
+ * Stamp `xpSeenAt` on the challenge reward the duck's stage showed, the
+ * attempt of `publicationId`, and on every earlier one still unseen, so it is
+ * celebrated exactly once. A later win, finished while the stage played, stays
+ * owed: what was on screen is marked, not "everything", as an activity's
+ * `xpCelebrated` is. Idempotent: a double-fire or a stale tab is harmless.
  */
-export async function markMinigameRewardsSeen(talentId: string): Promise<void> {
+export async function markMinigameRewardsSeen(
+  talentId: string,
+  publicationId: string,
+): Promise<void> {
+  const finishedAt = await shownAttemptFinishedAt(talentId, publicationId);
+  if (!finishedAt) return;
   await prisma.minigameAttempt.updateMany({
-    where: { talentId, xpAwarded: { not: null }, xpSeenAt: null },
+    where: {
+      talentId,
+      xpAwarded: { not: null },
+      xpSeenAt: null,
+      finishedAt: { lte: finishedAt },
+    },
     data: { xpSeenAt: new Date() },
   });
 }
 
 /**
- * Stamp `rankXpSeenAt` on the talent's rank-bonus-awarded-but-unseen attempts so
- * the podium "+XP" float fires exactly once. The play page floats only the base
- * finish reward, so the rank bonus is celebrated separately on the next dashboard
- * visit; this flag is its own one-shot gate, kept apart from
- * {@link markMinigameRewardsSeen} (different field) so the two floats can never
- * stamp each other.
+ * Stamp `rankXpSeenAt` on the rank bonus the duck's stage showed, as
+ * {@link markMinigameRewardsSeen} does the reward: its own one-shot gate, on
+ * its own field, so the two can never stamp each other. The play page
+ * celebrates only the reward, so the rank bonus is celebrated on the next page
+ * that celebrates.
  */
 export async function markMinigameRankRewardsSeen(
   talentId: string,
+  publicationId: string,
 ): Promise<void> {
+  const finishedAt = await shownAttemptFinishedAt(talentId, publicationId);
+  if (!finishedAt) return;
   await prisma.minigameAttempt.updateMany({
-    where: { talentId, rankXpAwarded: { not: null }, rankXpSeenAt: null },
+    where: {
+      talentId,
+      rankXpAwarded: { not: null },
+      rankXpSeenAt: null,
+      finishedAt: { lte: finishedAt },
+    },
     data: { rankXpSeenAt: new Date() },
   });
 }
 
+/** When the attempt a stage showed finished: what its mark runs up to. */
+async function shownAttemptFinishedAt(
+  talentId: string,
+  publicationId: string,
+): Promise<Date | null> {
+  const attempt = await prisma.minigameAttempt.findUnique({
+    where: { talentId_publicationId: { talentId, publicationId } },
+    select: { finishedAt: true },
+  });
+  return attempt?.finishedAt ?? null;
+}
+
 /**
- * The talent's most recent rank bonus not yet celebrated, or null. Drives the
- * one-shot podium float on whichever page the player lands on after a game (the
- * dashboard or the leaderboard), gated by `rankXpSeenAt`. Shared by both loads so
- * the celebration follows the player either way.
+ * Today's challenge XP not yet celebrated, or null: a win the play page could
+ * not celebrate (the talent left before the game said so), caught on the next
+ * page that celebrates. Gated by `xpSeenAt`.
+ *
+ * The current challenge's only. It is the challenge of the day, and its line
+ * says so (« un nouveau t'attend demain »): a win of another day, left
+ * unseen, is not celebrated days later. It is marked with the next one shown.
+ */
+export async function getUnseenMinigameReward(
+  talentId: string,
+): Promise<{ xp: number; publicationId: string } | null> {
+  const publication = await getActivePublication();
+  if (!publication) return null;
+  const attempt = await prisma.minigameAttempt.findUnique({
+    where: {
+      talentId_publicationId: { talentId, publicationId: publication.id },
+    },
+    select: { xpAwarded: true, xpSeenAt: true },
+  });
+  return attempt?.xpAwarded != null && attempt.xpSeenAt === null
+    ? { xp: attempt.xpAwarded, publicationId: publication.id }
+    : null;
+}
+
+/**
+ * The talent's most recent rank bonus not yet celebrated, or null, caught on
+ * whichever page that celebrates the player lands on after a game (the home or
+ * the leaderboard). Gated by `rankXpSeenAt`.
  */
 export async function getUnseenMinigameRankReward(
   talentId: string,
-): Promise<{ xp: number } | null> {
+): Promise<{ xp: number; publicationId: string } | null> {
   const attempt = await prisma.minigameAttempt.findFirst({
     where: { talentId, rankXpAwarded: { not: null }, rankXpSeenAt: null },
     orderBy: { finishedAt: 'desc' },
-    select: { rankXpAwarded: true },
+    select: { rankXpAwarded: true, publicationId: true },
   });
-  return attempt?.rankXpAwarded != null ? { xp: attempt.rankXpAwarded } : null;
+  return attempt?.rankXpAwarded != null
+    ? { xp: attempt.rankXpAwarded, publicationId: attempt.publicationId }
+    : null;
 }
 
 /** An enabled config paired with its live catalogue entry. */

@@ -35,7 +35,7 @@ Run from `frontend/` with Bun. The shell's cwd persists between commands, so anc
 
 - **`bun run verify` is the gate**, the same chain the required CI checks run (the chain is in `frontend/package.json`, each link is explained in [`frontend/TESTING.md`](frontend/TESTING.md)). Run it before you say something is verified. Database suites provision their own per-worktree database (`frontend/scripts/with-test-db.sh`): no `docker compose up`, no `migrate deploy`.
 - **Use `bun run <script>` when one exists**, never the bare tool: the scripts set env vars and flags (`KIT_OUTDIR`, `--tsconfig ./tsconfig.check.json`) that `bunx svelte-check` silently skips.
-- **`.svelte-kit/` belongs to the dev server.** A new command that loads the SvelteKit vite plugin gets its own `KIT_OUTDIR` and an entry in `server.watch.ignored`, or it blanks a running dev server (`vitest.config.ts` says why).
+- **`.svelte-kit/` belongs to the dev server.** A new command that loads the SvelteKit vite plugin gets its own `KIT_OUTDIR` and an entry in `server.watch.ignored`, or it blanks a running dev server (`outDir` in `vite.config.ts` says why).
 - **Add a worktree with `sh scripts/new-worktree.sh <type>-<issue>-<slug>`**, which Claude Code's `WorktreeCreate` hook also runs. It places the worktree outside the checkout and names its branch; the directory name becomes its test database and E2E port, so it is load-bearing.
 - **Tests:** critical paths only (domain logic, permissions, regressions, critical E2E flows), never placeholder tests. See `frontend/TESTING.md` §1.
 - **Two hooks in `.claude/settings.json` answer back:** the prose lint on every file you write (it warns), and a gate that refuses to end a turn while a database-free lint is red. Both fail open on their own errors; `verify` stays the gate.
@@ -56,14 +56,17 @@ The protocol is [`CONTRIBUTING.md`](.github/CONTRIBUTING.md), and parts of it ar
 - **Language:** UI text is French, identifiers are English. For a string no human reads directly, ask whether it reaches a French speaker, even through a machine: an API error an MCP client paraphrases and every `metric()` definition are French; a log line and anything a model reads as instruction (tool descriptions, Zod `.describe()`, MCP instructions) stay English. The reasoning, and why `token` stays `token`, is in [`admin-api.md`](.claude/rules/admin-api.md#language-and-vocabulary-of-machine-facing-strings).
 - **Register:** staff-facing copy uses _vous_, talent-facing copy uses _tu_, parents get _vous_. Match the audience of the screen: one feature can span both, like émargement.
 - **No developer jargon in copy a person reads** ("scan", "QR", "flag", "mini games"): describe what they experience.
+- **Talents and parents read « Epitech », never « Epitech Academy »,** as Jump's default mails sign: they do not know the second name and nothing needs to teach it (`onboardingDocumentGenerator.test.ts` holds one document to it).
 - **Forms:** sveltekit-superforms with Zod, never raw `<form>` handling.
-- **Database:** import `prisma` from `$lib/server/db` (a singleton, never passed as a parameter) and scope staff and student data by `campusId`.
+- **A browser call outside a `load` or a form is a remote function** (`gatedQuery` / `gatedCommand` in a `*.remote.ts`), never a JSON `+server.ts` the page fetches: one query per argument is what keeps a late answer off the screen, and no route guard reaches it, so it names its own gate ([`auth.md`](.claude/rules/auth.md#remote-functions-carry-their-own-gate)). Downloads, uploads, session flows and anything a client outside Jump calls stay routes.
+- **Database:** import `prisma` from `#lib/server/db.ts` (a singleton, never passed as a parameter) and scope staff and student data by `campusId`.
 - **Auth:** never call BetterAuth in a `load`; `hooks.server.ts` already hydrates `locals.{user, staffProfile, talent}`.
 - **Interface work** follows [`DESIGN.md`](DESIGN.md) and [`.claude/rules/ui.md`](.claude/rules/ui.md): shadcn components, `cursor-pointer`, copy density, scrolling lists, filter controls, Lucide imports.
 - **No em-dash (`—`) and no en-dash (`–`)** in anything you write: comments, docs, commits, PRs, chat. Use `-`, a comma, a colon, parentheses or two sentences; they read as machine-written. `lint:prose` enforces it on files.
 
 ## Domain rules any change can hit
 
+- **Anyone but an admin is shown only the events an admin activated:** read events through `shownEventWhere` / `isEventShown`, and a talent's or parent's enrolments through `shownEnrolmentWhere` (`domain/eventReadiness.ts`). Only the admin space and the admin API read every event (#516).
 - **Event surfaces are per-event modules** (`EVENT_MODULES` in `domain/eventModules.ts`), never feature flags and never hard-coded keys.
 - **XP is a ledger.** Never write `Talent.xp`: go through `xpService`. A level is derived (`computeLevel`), never stored, and never shown in the dev workspace.
 - **Facts are rows, state is a projection** recomputed in the same transaction.
@@ -91,9 +94,11 @@ Each file carries its surface's rules and the incidents that set them. Read it b
 | --- | --- |
 | [`.claude/rules/admin-api.md`](.claude/rules/admin-api.md) | the admin API, MCP tools, `adminStats`, tokens, the leadership tier |
 | [`.claude/rules/auth.md`](.claude/rules/auth.md) | sign-in doors, guards, role groups, `hooks.server.ts` |
+| [`.claude/rules/badges.md`](.claude/rules/badges.md) | badges: their counters, their rules, who awards them and when |
 | [`.claude/rules/closings.md`](.claude/rules/closings.md) | closings: the question bank, grids, records, their figures |
 | [`.claude/rules/data-model.md`](.claude/rules/data-model.md) | `schema.prisma`, a new model or relation, a migration |
 | [`.claude/rules/event-modules.md`](.claude/rules/event-modules.md) | event modules, presets, certificate designs and rendering |
+| [`.claude/rules/mascot.md`](.claude/rules/mascot.md) | EpiDuck: the header duck, his moments and lines, the questionnaire persona |
 | [`.claude/rules/onboarding.md`](.claude/rules/onboarding.md) | the onboarding dossier, règlement, image rights, the parent portal |
 | [`.claude/rules/salesforce.md`](.claude/rules/salesforce.md) | the worker API, the sync, Salesforce reconciliation |
 | [`.claude/rules/seed.md`](.claude/rules/seed.md) | `bun run seed` and the generated dataset |

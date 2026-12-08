@@ -4,20 +4,21 @@ import type {
   BroadcastChannel,
   BroadcastSourceFilter,
 } from '@prisma/client';
-import { env } from '$env/dynamic/private';
-import { prisma } from '$lib/server/db';
+import { ORIGIN } from '$app/env/private';
+import { prisma } from '#lib/server/db.ts';
 import {
   BROADCAST_MAX_RETRIES,
   type BroadcastFilters,
   type BroadcastTerminalStatus,
-} from '$lib/domain/broadcasts';
+} from '#lib/domain/broadcasts.ts';
 import { rewriteHtmlLinks, rewriteSmsLinks } from './linkRewriter';
 import {
   substituteVariables,
   type VariableContext,
-} from '$lib/domain/broadcastVariables';
-import { renderBroadcastEmail } from '$lib/domain/broadcastMarkdown';
-import { daysUntil } from '$lib/server/services/stageContext';
+} from '#lib/domain/broadcastVariables.ts';
+import { renderBroadcastEmail } from '#lib/domain/broadcastMarkdown.ts';
+import { daysUntil } from '#lib/server/services/stageContext.ts';
+import { eventDisplayName } from '#lib/domain/event.ts';
 import { resolveRecipients } from './recipients';
 import { getMailProvider } from './providers/mail';
 import { getSmsProvider } from './providers/sms';
@@ -27,11 +28,11 @@ import {
   buildFastloginLink,
   mintParentFastloginToken,
   buildParentFastloginLink,
-} from '$lib/server/auth/fastloginToken';
-import { mintSigninOtp } from '$lib/server/auth/otpSession';
+} from '#lib/server/auth/fastloginToken.ts';
+import { mintSigninOtp } from '#lib/server/auth/otpSession.ts';
 import { loadBroadcastTemplate } from './templates';
-import { staffBulkDevRedirectEmails } from '$lib/server/email/dev-redirect';
-import { staffBulkDevRedirectPhones } from '$lib/server/sms/dev-redirect';
+import { staffBulkDevRedirectEmails } from '#lib/server/email/dev-redirect.ts';
+import { staffBulkDevRedirectPhones } from '#lib/server/sms/dev-redirect.ts';
 
 export interface EnqueueBroadcastInput {
   name: string;
@@ -166,7 +167,7 @@ export async function processBroadcast(broadcastId: string): Promise<void> {
   // `pending` recipients and double-send.
   //
   // Those two statuses are the outstanding half of `BROADCAST_STATUS_KIND`
-  // (`$lib/domain/broadcasts`), which is what the seed generator's inertness
+  // (`#lib/domain/broadcasts`), which is what the seed generator's inertness
   // check reads to refuse writing a row this claim could ever match. The
   // condition per status stays here, because only the worker knows that a
   // `sending` row is claimable exactly once its heartbeat is stale.
@@ -191,7 +192,7 @@ export async function processBroadcast(broadcastId: string): Promise<void> {
       subjectSnapshot: true,
       bodySnapshot: true,
       eventId: true,
-      event: { select: { titre: true, date: true } },
+      event: { select: { titre: true, publicName: true, date: true } },
       // The staff member who enqueued this broadcast. On dev/staging their
       // configured dev-redirect inbox (or login email) is where trapped mail
       // copies land (see `sendMailBatch`), so each tester only sees their own
@@ -338,7 +339,7 @@ type BroadcastForSend = {
   subjectSnapshot: string | null;
   bodySnapshot: string;
   eventId: string | null;
-  event: { titre: string; date: Date } | null;
+  event: { titre: string; publicName: string | null; date: Date } | null;
   /** Null once the creator's account has been deleted. The send itself is
    *  unaffected: this only feeds the per-staff dev-redirect on a trapped
    *  environment, and an absent creator yields no personal destination, which
@@ -374,11 +375,7 @@ function buildMailMessage(
     ctx,
     'markdown',
   );
-  const rendered = renderBroadcastEmail(
-    bodyWithVars,
-    env.ORIGIN ?? '',
-    subject,
-  );
+  const rendered = renderBroadcastEmail(bodyWithVars, ORIGIN ?? '', subject);
   // Track links in both parts so an open via the text/plain copy still counts.
   const html = rewriteHtmlLinks(rendered.html, recipient.id);
   const text = rewriteSmsLinks(rendered.text, recipient.id);
@@ -626,7 +623,9 @@ function buildContext(
     phone: recipient.recipientPhone,
     campus: recipient.broadcast.campus?.name ?? '',
     email_contact_campus: recipient.broadcast.campus?.contactEmail ?? null,
-    event_name: broadcast.event?.titre ?? null,
+    // The name the talents and their parents know the event by, its public
+    // one, the Salesforce title only for an event that has none (#516).
+    event_name: broadcast.event ? eventDisplayName(broadcast.event) : null,
     // Countdown to the linked event for {{jours_restants}} (e.g. a "le stage
     // commence dans X jours" broadcast). Null for event-less broadcasts, like
     // the other contextual tokens.
@@ -753,7 +752,7 @@ async function buildPersonalization(
           recipientId: recipient.id,
         })
           .then(buildFastloginLink)
-          .catch(logMintFailure('fastlogin', talentEmail))
+          .catch(logMintFailure('fastlogin', recipient.id))
       : Promise.resolve(null),
     needs.parentFastlogin && parentOf && parentEmail
       ? mintParentFastloginToken({
@@ -762,10 +761,10 @@ async function buildPersonalization(
           recipientId: recipient.id,
         })
           .then(buildParentFastloginLink)
-          .catch(logMintFailure('parent fastlogin', parentEmail))
+          .catch(logMintFailure('parent fastlogin', recipient.id))
       : Promise.resolve(null),
     needs.otp
-      ? mintSigninOtp(ownEmail).catch(logMintFailure('otp', ownEmail))
+      ? mintSigninOtp(ownEmail).catch(logMintFailure('otp', recipient.id))
       : Promise.resolve(null),
   ]);
 
@@ -775,11 +774,18 @@ async function buildPersonalization(
 /**
  * Swallow a per-recipient mint failure: log it with context and resolve to
  * null so the batch carries on and that recipient's variable renders empty.
+ *
+ * The context is the `BroadcastRecipient` id, never the address: the row
+ * already holds the address, and the log, unlike the row, is beyond the reach
+ * of the RGPD erasure.
  */
-function logMintFailure(kind: string, email: string) {
+function logMintFailure(kind: string, recipientId: string) {
   return (err: unknown): null => {
     // nosemgrep: javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring
-    console.error(`[broadcast] ${kind} mint failed for ${email}:`, err);
+    console.error(
+      `[broadcast] ${kind} mint failed for recipient ${recipientId}:`,
+      err,
+    );
     return null;
   };
 }

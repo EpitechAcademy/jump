@@ -14,6 +14,7 @@
  * downstream is a plain calendar date with no timezone, matching the `@db.Date`
  * column (which Prisma round-trips as a UTC-midnight Date).
  */
+import { clockAt } from './planningTime';
 
 export type PresenceSlot = 'morning' | 'afternoon';
 export type PresenceStatus = 'present' | 'late' | 'absent' | 'excused';
@@ -126,6 +127,18 @@ function eventDays(
   return days;
 }
 
+/**
+ * Every calendar day an event spans on its campus clock, weekends included:
+ * the days it can offer something on (an activity's moment), where
+ * `presenceDays` is the narrower set émargement keeps.
+ */
+export function eventCalendarDays(
+  event: { date: Date; endDate: Date | null },
+  timezone: string,
+): DateKey[] {
+  return eventDays(event, timezone);
+}
+
 /** One émargement créneau: a (day, half-day) pair, the unit staff pick to pointer. */
 export interface EventSlot {
   day: DateKey;
@@ -141,7 +154,7 @@ export function slotKey(day: DateKey, slot: PresenceSlot): string {
 /**
  * The calendar days émargement covers for an event. The single source of truth
  * for which day belongs to the event: `presenceSlots` builds the créneau grid,
- * the XLSX export and every write check (`isPresenceSlot`) on top of it, so they
+ * the XLSX export and every write (`presenceSlotOf`) on top of it, so they
  * can never disagree.
  *
  * A multi-day event (explicit `endDate`) yields its working days only (a 2-week
@@ -206,20 +219,40 @@ export function presenceSlots(
   });
 }
 
+declare const presenceSlotRef: unique symbol;
+
 /**
- * Whether (day, slot) is one of the event's créneaux. Every émargement write
- * (staff actions, the QR mint, the QR scan) checks it, so a créneau the grid does
- * not show cannot collect marks: a QR printed before the start time was set, or a
- * page loaded before it changed.
+ * A créneau the event holds, as `presenceSlots` lists it, tied to that event.
+ * Only `presenceSlotOf` makes one, and every émargement write takes one
+ * (`presenceService`), so a write to a créneau the grid does not show (a QR
+ * printed before the start time was set, a page loaded before it changed) is a
+ * type error rather than a check each caller has to remember. It used to be one:
+ * six callers each ran `isPresenceSlot` before writing, and the services wrote
+ * whatever they were handed.
+ *
+ * It proves the créneau, nothing else: whether the caller may write it (the
+ * event's campus, the talent's place on the sheet, a QR's signature) stays the
+ * caller's to settle.
  */
-export function isPresenceSlot(
-  event: { date: Date; endDate: Date | null; startMinutes: number | null },
+export type PresenceSlotRef = Readonly<EventSlot & { eventId: string }> & {
+  readonly [presenceSlotRef]: true;
+};
+
+/** The event's créneau (day, slot), or `null` when the event holds none. */
+export function presenceSlotOf(
+  event: {
+    id: string;
+    date: Date;
+    endDate: Date | null;
+    startMinutes: number | null;
+  },
   timezone: string,
   day: DateKey,
   slot: PresenceSlot,
-): boolean {
+): PresenceSlotRef | null {
   const key = slotKey(day, slot);
-  return presenceSlots(event, timezone).some((s) => s.key === key);
+  const held = presenceSlots(event, timezone).find((s) => s.key === key);
+  return held ? ({ ...held, eventId: event.id } as PresenceSlotRef) : null;
 }
 
 /** "lun. 9 juin · Matin" for the créneau selector. */
@@ -228,17 +261,21 @@ export function slotLabelLong(s: EventSlot): string {
 }
 
 /**
- * The créneau to land on when opening the page: today's half-day by the clock
- * when the stage is running, otherwise the next upcoming créneau, falling back to
- * the last one once the stage is over.
+ * The créneau to land on when opening the page: today's half-day when the stage
+ * is running, otherwise the next upcoming créneau, falling back to the last one
+ * once the stage is over. Today and its half-day are read here, on the campus
+ * clock `timezone`, never the reader's: the half-day is the one the campus is
+ * living, so a recruiter abroad opens on it too.
  */
 export function defaultActiveSlotKey(
   slots: EventSlot[],
-  todayKey: DateKey,
-  nowHour: number,
+  timezone: string,
+  now: Date,
 ): string {
   if (slots.length === 0) return '';
-  const wanted = halfDayAt(nowHour * 60);
+  const todayKey = toDateKey(now, timezone);
+  const { hour, minute } = clockAt(now, timezone);
+  const wanted = halfDayAt(hour * 60 + minute);
   const todayExact = slots.find((s) => s.day === todayKey && s.slot === wanted);
   if (todayExact) return todayExact.key;
   const todayAny = slots.find((s) => s.day === todayKey);

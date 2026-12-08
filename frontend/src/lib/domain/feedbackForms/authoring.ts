@@ -221,7 +221,7 @@ function settingProblems(form: AuthoredForm): string[] {
   // write says what it wants, so the contradiction is refused, not repaired.
   if (form.dashboardNudge && !form.allowsAuthenticatedAccess) {
     problems.push(
-      'La relance sur le tableau de bord (dashboardNudge) ne vaut que pour un formulaire ouvert aux talents connectés (allowsAuthenticatedAccess) : elle les enverrait sur un formulaire qui les refuse.',
+      'La relance par le canard (dashboardNudge) ne vaut que pour un formulaire ouvert aux talents connectés (allowsAuthenticatedAccess) : elle les enverrait sur un formulaire qui les refuse.',
     );
   }
 

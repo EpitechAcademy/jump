@@ -2,16 +2,17 @@
   import type { SuperValidated } from 'sveltekit-superforms';
   import { superForm } from 'sveltekit-superforms';
   import { toast } from 'svelte-sonner';
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
-  import PhoneInput from '$lib/components/ui/phone-input/PhoneInput.svelte';
-  import { Label } from '$lib/components/ui/label';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
+  import PhoneInput from '#lib/components/ui/phone-input/PhoneInput.svelte';
+  import { Label } from '#lib/components/ui/label/index.ts';
   import Send from '@lucide/svelte/icons/send';
-  import SegmentedFilter from '$lib/components/staff/SegmentedFilter.svelte';
+  import SegmentedFilter from '#lib/components/staff/SegmentedFilter.svelte';
   import MessageBodyEditor from './MessageBodyEditor.svelte';
   import MessagePreview from './MessagePreview.svelte';
-  import { BROADCAST_CHANNEL_LABELS } from '$lib/domain/broadcasts';
-  import type { MessageTemplateForm } from '$lib/validation/broadcasts';
+  import { BROADCAST_CHANNEL_LABELS } from '#lib/domain/broadcasts.ts';
+  import type { MessageTemplateForm } from '#lib/validation/broadcasts.ts';
+  import { sendTemplateTest } from './templateTest.remote';
 
   type Props = {
     data: SuperValidated<MessageTemplateForm>;
@@ -65,21 +66,16 @@
   async function sendTest() {
     testing = true;
     try {
-      const res = await fetch('/staff/admin/broadcasts/templates/test', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          channel: $form.channel,
-          subject: $form.subject ?? null,
-          body: $form.body ?? '',
-          to: testRecipient.trim(),
-        }),
+      const result = await sendTemplateTest({
+        channel: $form.channel,
+        subject: $form.subject ?? null,
+        body: $form.body ?? '',
+        to: testRecipient.trim(),
       });
-      const result = (await res.json()) as { ok: boolean; message?: string };
       if (result.ok) toast.success(`Test envoyé à ${testRecipient.trim()}.`);
       else toast.error(result.message ?? "Échec de l'envoi.");
     } catch {
-      toast.error('Erreur réseau.');
+      toast.error("L'envoi test n'a pas abouti. Réessayez.");
     } finally {
       testing = false;
     }

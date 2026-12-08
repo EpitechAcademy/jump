@@ -2,26 +2,30 @@ import type { PageServerLoad, Actions } from './$types';
 import { fail } from '@sveltejs/kit';
 import { superValidate, message } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
-import { prisma } from '$lib/server/db';
-import { recordUsage } from '$lib/server/usage/record';
-import { USAGE_FEATURES } from '$lib/domain/usage';
+import { prisma } from '#lib/server/db.ts';
+import { recordUsage } from '#lib/server/usage/record.ts';
+import { USAGE_FEATURES } from '#lib/domain/usage.ts';
 import {
   forcePublication,
   getActivePublication,
-} from '$lib/server/services/minigameService';
+} from '#lib/server/services/minigameService.ts';
 import {
   getGameCatalog,
   getCatalogGame,
   scoringTypeFor,
   type CatalogGame,
-} from '$lib/server/services/minigameCatalog';
+} from '#lib/server/services/minigameCatalog.ts';
 import {
   forcePublicationSchema,
   gameConfigSchema,
-} from '$lib/validation/minigames';
+} from '#lib/validation/minigames.ts';
 
-/** A catalogue game merged with its host-side rotation curation. */
-export interface AdminGame extends CatalogGame {
+/**
+ * A catalogue game merged with its host-side rotation curation. Its preview is
+ * the talent card's, and this page never shows it: left out so the admin page
+ * does not carry every game's picture for nothing.
+ */
+export interface AdminGame extends Omit<CatalogGame, 'previewSrc'> {
   scoringType: 'score' | 'chrono';
   enabled: boolean;
   weight: number;
@@ -37,7 +41,7 @@ export const load: PageServerLoad = async () => {
   const configByGame = new Map(configs.map((c) => [c.game, c]));
 
   const games: AdminGame[] = catalog
-    .map((g) => {
+    .map(({ previewSrc: _previewSrc, ...g }) => {
       const cfg = configByGame.get(g.name);
       return {
         ...g,

@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { readsWithout, walk } from '#lib/testing/sourceReads.ts';
 import {
   classifySfStatus,
   isShownInDevSpace,
   normalizeSfStatus,
+  visibleParticipationWhere,
 } from './sfMemberStatus';
+import { attendedBeforeWhere, attendedShownBeforeWhere } from './attendance';
 
 /** The vocabulary the migration ships, and a stage that shows two of it. */
 const known = new Set(['READY', 'MET', 'CONNECTED', 'DESISTED']);
@@ -73,53 +75,33 @@ describe('sfMemberStatus domain logic', () => {
   });
 });
 
-/** Every file under a directory tree, recursively. */
-function walk(dir: string, out: string[] = []): string[] {
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry);
-    if (statSync(full).isDirectory()) walk(full, out);
-    else out.push(full);
-  }
-  return out;
-}
-
 /**
- * The reads a dev surface makes of a cohort, each with the marker that scopes
+ * The reads a dev surface makes of a cohort, each with the markers that scope
  * it to the cohort the dev space shows: an enrolment read (a delegate call, or a
- * relation filter on them) spreads `visibleParticipationWhere`, and a read of
- * bilan answers goes through `shownCohortOf`, which applies it on the answer's
+ * relation filter on them) spreads `visibleParticipationWhere`, or one of the
+ * attendance fragments that include it (pinned below), and a read of bilan
+ * answers goes through `shownCohortOf`, which applies it on the answer's
  * enrolment.
  */
 const COHORT_READS = [
   {
-    read: /\bparticipation\.(findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|groupBy|aggregate)\(|\bparticipations:\s*\{/g,
-    marker: 'visibleParticipationWhere',
+    read: /\bparticipation\.(findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|groupBy|aggregate)\(|\bparticipations:\s*(\{|true\b)/g,
+    markers: [
+      'visibleParticipationWhere',
+      'attendedBeforeWhere',
+      'attendedShownBeforeWhere',
+    ],
   },
   {
     read: /\bfeedback_Submission\.(findMany|findFirst|findFirstOrThrow|findUnique|findUniqueOrThrow|count|groupBy|aggregate)\(|\bcomputeFormStats\(/g,
-    marker: 'shownCohortOf',
+    markers: ['shownCohortOf'],
   },
 ] as const;
 
-/** The text from an opening bracket to the one that closes it. */
-function balanced(source: string, open: number): string {
-  let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    if (source[i] === '(' || source[i] === '{') depth++;
-    else if (source[i] === ')' || source[i] === '}') {
-      depth--;
-      if (depth === 0) return source.slice(open, i + 1);
-    }
-  }
-  return source.slice(open);
-}
-
 /** The arguments of every cohort read in a source that do not carry its marker. */
 function readsWithoutFragment(source: string): string[] {
-  return COHORT_READS.flatMap(({ read, marker }) =>
-    [...source.matchAll(read)]
-      .map((m) => balanced(source, (m.index ?? 0) + m[0].length - 1))
-      .filter((arg) => !arg.includes(marker)),
+  return COHORT_READS.flatMap(({ read, markers }) =>
+    readsWithout(source, read, [...markers]),
   );
 }
 
@@ -134,7 +116,7 @@ const devReaders = [
   ...walk('src/lib').filter(
     (f) =>
       !f.endsWith('db/scoped.ts') &&
-      readFileSync(f, 'utf-8').includes('$lib/server/db/scoped'),
+      readFileSync(f, 'utf-8').includes('#lib/server/db/scoped.ts'),
   ),
 ].filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 
@@ -153,6 +135,14 @@ describe('every dev roster reads the visible cohort', () => {
       computeFormStats(form.id, { eventId });
       computeFormStats(form.id, { shownCohortOf: eventId });`;
     expect(readsWithoutFragment(doctored)).toHaveLength(2);
+  });
+
+  it('accepts an attendance fragment only because it carries the shown cohort', () => {
+    const now = new Date();
+    expect(attendedBeforeWhere(now)).toMatchObject(visibleParticipationWhere);
+    expect(JSON.stringify(attendedShownBeforeWhere(now))).toContain(
+      JSON.stringify(attendedBeforeWhere(now)),
+    );
   });
 
   it('walks the workspace', () => {

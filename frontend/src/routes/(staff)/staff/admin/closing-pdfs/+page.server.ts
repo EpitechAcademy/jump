@@ -1,12 +1,12 @@
 import type { PageServerLoad, Actions } from './$types';
 import type { Prisma } from '@prisma/client';
-import { prisma } from '$lib/server/db';
-import { talentSearchWhere } from '$lib/server/db/textSearch';
-import { resetClosing } from '$lib/server/services/closingResetService';
+import { prisma } from '#lib/server/db.ts';
+import { talentSearchWhere } from '#lib/server/db/textSearch.ts';
+import { resetClosing } from '#lib/server/services/closingResetService.ts';
 import { fail } from '@sveltejs/kit';
-import { recordUsage } from '$lib/server/usage/record';
-import { USAGE_FEATURES } from '$lib/domain/usage';
-import { FORMER_STAFF_LABEL } from '$lib/domain/staff';
+import { recordUsage } from '#lib/server/usage/record.ts';
+import { USAGE_FEATURES } from '#lib/domain/usage.ts';
+import { FORMER_STAFF_LABEL } from '#lib/domain/staff.ts';
 import { CLOSING_VERDICT_FILTER } from './view';
 
 const RESET_REASON_MAX = 500;
@@ -29,8 +29,8 @@ export const load: PageServerLoad = async ({ url, locals, depends }) => {
   // row page, the total match count and the per-recommendation KPI counts (the
   // blocking query cost) resolve behind the shell skeleton. Mirrors the talents
   // / sf-conflicts admin tables. The export timeline used to ride this load too,
-  // but it's an unbounded scan only the export popover needs, so it moved to
-  // ./export-timeline and the menu fetches it lazily on open.
+  // but it's an unbounded scan only the export popover needs, so the menu asks
+  // for it on open (`closingExportTimeline`).
   const cohort = (async () => {
     const [closings, matchCount, recoCounts] = await Promise.all([
       prisma.closing_Record.findMany({

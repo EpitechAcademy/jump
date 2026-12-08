@@ -1,51 +1,51 @@
-import type { Handle } from '@sveltejs/kit';
-import { auth } from '$lib/server/auth';
-import { prisma } from '$lib/server/db';
-import { recordUsage } from '$lib/server/usage/record';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { auth } from '#lib/server/auth.ts';
+import { prisma } from '#lib/server/db.ts';
+import { recordUsage } from '#lib/server/usage/record.ts';
 import {
   USAGE_FEATURE_DEFS,
   USAGE_VIEW_ROUTES,
   usageConnectionFeature,
-} from '$lib/domain/usage';
-import { applyRouteGuards } from '$lib/server/auth/guards';
+} from '#lib/domain/usage.ts';
+import { applyRouteGuards } from '#lib/server/auth/guards.ts';
 import {
   loadImpersonator,
   slideImpersonationExpiry,
-} from '$lib/server/auth/impersonation';
-import { revokeImpersonation } from '$lib/server/auth/impersonate';
-import { markRecipientOpened } from '$lib/server/services/broadcast/tracking';
-import { resolveTalentCampus } from '$lib/server/services/talentCampus';
-import { recordSignInDay } from '$lib/server/services/signInStreak';
-import { readDevPhaseOverride } from '$lib/server/devPhaseOverride';
-import { readPlanningPreview } from '$lib/server/talentPlanningPreview';
-import { runWithRequestContext } from '$lib/server/requestContext';
-import { readArmedState, effectiveUserId } from '$lib/server/armRealSends';
-import { readDevRedirectPin } from '$lib/server/devRedirectPin';
-import { staffBulkDevRedirectEmails } from '$lib/server/email/dev-redirect';
-import { env } from '$env/dynamic/private';
+} from '#lib/server/auth/impersonation.ts';
+import { revokeImpersonation } from '#lib/server/auth/impersonate.ts';
+import { impersonatedBy } from '#lib/domain/impersonation.ts';
+import { markRecipientOpened } from '#lib/server/services/broadcast/tracking.ts';
+import { resolveTalentCampus } from '#lib/server/services/talentCampus.ts';
+import { recordSignInDay } from '#lib/server/services/signInStreak.ts';
+import { readDevPhaseOverride } from '#lib/server/devPhaseOverride.ts';
+import { runWithRequestContext } from '#lib/server/requestContext.ts';
+import { readArmedState, effectiveUserId } from '#lib/server/armRealSends.ts';
+import { readDevRedirectPin } from '#lib/server/devRedirectPin.ts';
+import { staffBulkDevRedirectEmails } from '#lib/server/email/dev-redirect.ts';
+import { JUMP_GAMES_URL } from '$app/env/private';
 import {
   formActionDirective,
   frameSrcDirective,
   LOCKED_DOWN_CSP,
-} from '$lib/security/csp';
-import { workshopBaseUrls } from '$lib/server/workshops/origins';
-import { isCrossSiteWrite } from '$lib/security/crossSite';
+} from '#lib/security/csp.ts';
+import { workshopBaseUrls } from '#lib/server/workshops/origins.ts';
+import { isCrossSiteWrite } from '#lib/security/crossSite.ts';
 import { createInitialModeExpression } from 'mode-watcher';
 
 // Every CSP directive that is a fixed constant (or gone with the recorder, issue
-// #275) lives in `kit.csp` (svelte.config.js) now, which hands out a real
+// #275) lives in kit's `csp` (vite.config.ts) now, which hands out a real
 // per-request script-src nonce. The two values below are what a build-time
-// config cannot express; both live in `$lib/security/csp`, which says why.
+// config cannot express; both live in `#lib/security/csp`, which says why.
 //
 // Computed once at module load rather than per request: `JUMP_GAMES_URL` is a
 // container env var, so it cannot change while the process runs.
-const FRAME_SRC_DIRECTIVE = frameSrcDirective(env.JUMP_GAMES_URL);
+const FRAME_SRC_DIRECTIVE = frameSrcDirective(JUMP_GAMES_URL);
 
 /**
  * The light/dark class, applied before the first paint.
  *
  * `<ModeWatcher />` injects this script itself, and the copy it injects carries
- * no nonce, so `kit.csp` blocks it: the theme class then lands only once
+ * no nonce, so kit's `csp` blocks it: the theme class then lands only once
  * hydration has run, and a talent whose mode is dark gets a flash of the light
  * theme on every full page load. `%sveltekit.nonce%` is substituted in
  * `src/app.html` and nowhere else, so the app template is the only place a
@@ -173,10 +173,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.staffProfile = null;
   event.locals.talent = null;
   event.locals.stagePhaseOverride = null;
-  event.locals.planningPreview = null;
   event.locals.impersonator = null;
   event.locals.talentCampusName = null;
   event.locals.talentCampusId = null;
+  event.locals.talentTimezone = null;
   event.locals.armedRealSends = false;
   event.locals.armedRealSendsUntil = null;
   event.locals.devRedirectPin = null;
@@ -186,9 +186,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   // before anything is loaded for the target: a revoked session is answered
   // on this very request, by `revokeImpersonation`. BetterAuth stores the
   // admin's user id in `session.impersonatedBy`.
-  const impersonatedById =
-    (event.locals.session as { impersonatedBy?: string | null } | null)
-      ?.impersonatedBy ?? null;
+  const impersonatedById = impersonatedBy(event.locals.session);
   if (impersonatedById && event.locals.session) {
     const impersonator = await loadImpersonator(impersonatedById);
     if (impersonator) {
@@ -253,11 +251,17 @@ export const handle: Handle = async ({ event, resolve }) => {
       event.locals.talentCampusName = talentCampus.campusName;
       event.locals.talentCampusId = talentCampus.campusId;
     }
+    if (event.locals.talent && !event.locals.staffProfile?.campusId) {
+      // A talent with no enrolment has no campus; `Europe/Paris` is the
+      // `Campus.timezone` default.
+      event.locals.talentTimezone =
+        talentCampus?.campusTimezone ?? 'Europe/Paris';
+    }
 
     event.locals.stagePhaseOverride = readDevPhaseOverride(event);
-    event.locals.planningPreview = readPlanningPreview(event);
 
-    // 2.5 Stamp the talent's activity projections (fire-and-forget). Three
+    // 2.5 Stamp the talent's activity projections (fire-and-forget, but for
+    // the run of days, which the page may have to announce a badge of). Three
     // durable facts derived from this real request:
     //   - `firstLoginAt`: set once, on the first real request, and cleared only
     //     by a reset to import.
@@ -266,10 +270,11 @@ export const handle: Handle = async ({ event, resolve }) => {
     //     deleted by logout, identity repair and account relinks, so a real
     //     login would read "Jamais" once its session vanished).
     //   - `lastActiveAt`: throttled to once per day.
-    //   - the run of consecutive days (`streakDays` / `streakLastDay`), counted
-    //     on calendar days in the campus timezone, which the rolling 24 hours
-    //     of `lastActiveAt` cannot tell apart: a visit at 9:00 then one at 8:00
-    //     the next morning is two days, and that throttle skips the second.
+    //   - the run of consecutive days (`streakDays` / `streakLastDay`, and the
+    //     visit day before it, `streakPreviousDay`), counted on calendar days
+    //     in the campus timezone, which the rolling 24 hours of `lastActiveAt`
+    //     cannot tell apart: a visit at 9:00 then one at 8:00 the next morning
+    //     is two days, and that throttle skips the second.
     //     Before the route guards, like the other two: a talent sent on to the
     //     charte has still opened Jump that day. Not usage tracking, which is
     //     recorded at 3.5 and never names the talent.
@@ -279,11 +284,15 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (event.locals.talent && !impersonatedById) {
       const now = new Date();
       const talent = event.locals.talent;
-      // A talent with no enrolment has no campus; `Europe/Paris` is the
-      // `Campus.timezone` default.
-      recordSignInDay(
+      // Awaited, unlike the two stamps below: the day's first visit may earn
+      // a run-of-days badge (#448), and the page this request renders is the
+      // one that announces it to the talent (#556). Left to finish on its own,
+      // the award raced that page's load, and the badge was announced a visit
+      // late. It writes once per talent and per day; every other request
+      // returns at once.
+      await recordSignInDay(
         talent,
-        talentCampus?.campusTimezone ?? 'Europe/Paris',
+        event.locals.talentTimezone ?? 'Europe/Paris',
         now,
       ).catch((e) => console.warn('[talent streak] update failed:', e.message));
       const needFirstLogin = talent.firstLoginAt == null;

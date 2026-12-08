@@ -96,43 +96,178 @@ export function minigameRankBonus(rank: number, fieldSize: number): number {
 }
 
 /**
- * Talent level tiers, derived purely from XP. Single source of truth: the
- * `Talent.level` column was dropped (it was never written and always read
- * 'Novice'). `JUMP_LEVELS` (used by the broadcast audience filter) and
- * `computeLevel` both flow from here so display, filtering, and DB stay
- * consistent. `maxExclusive: null` marks the open-ended top tier.
+ * The five Jump levels, lowest first, derived purely from XP and never stored
+ * (`Talent.level` was dropped), and never shown in the dev workspace. This
+ * tuple fixes their order; it stays a literal because `z.enum` needs one for
+ * the broadcast audience filter.
  */
-export const JUMP_LEVELS = ['Novice', 'Apprentice', 'Expert'] as const;
+export const JUMP_LEVELS = [
+  'Explorer',
+  'Maker',
+  'Hacker',
+  'Builder',
+  'Expert',
+] as const;
 export type JumpLevel = (typeof JUMP_LEVELS)[number];
 
-const XP_LEVEL_TIERS: {
-  level: JumpLevel;
-  min: number;
-  maxExclusive: number | null;
-}[] = [
-  { level: 'Novice', min: 0, maxExclusive: 200 },
-  { level: 'Apprentice', min: 200, maxExclusive: 500 },
-  { level: 'Expert', min: 500, maxExclusive: null },
-];
+/**
+ * The colours of a level's badge, one per level of the 2027 mockup: a fill from
+ * the brand palette, and the ring and star that read on it. The talent space
+ * draws it (`LevelBadge`); the tier only names it, so a level's look is decided
+ * here with its threshold rather than in a component.
+ */
+export type LevelTone = 'tech' | 'together' | 'tomorrow' | 'blue' | 'dark';
 
 /**
- * Maps an XP total to its level tier. The only place levels are decided.
+ * Where each level starts, its colour, and the line a talent reads under its
+ * name. The only place a threshold is written: every bound, the level of an XP
+ * total and the progress towards the next one are read off this table, keyed
+ * by level so that a level without its row does not compile. Thresholds, tones
+ * and lines come from the 2027 mockup (#446); the PO set them on 27/10/2026.
+ * They count every XP alike, whatever earned it.
  */
+const JUMP_LEVEL_TIERS: Record<
+  JumpLevel,
+  { min: number; tone: LevelTone; tagline: string }
+> = {
+  Explorer: {
+    min: 0,
+    tone: 'tech',
+    tagline: 'Tu découvres le code et le campus.',
+  },
+  Maker: {
+    min: 2500,
+    tone: 'together',
+    tagline: 'Tu crées tes premiers projets.',
+  },
+  Hacker: {
+    min: 10000,
+    tone: 'tomorrow',
+    tagline: 'Tu relèves des défis techniques.',
+  },
+  Builder: {
+    min: 25000,
+    tone: 'blue',
+    tagline: 'Tu mènes des projets ambitieux.',
+  },
+  Expert: {
+    min: 50000,
+    tone: 'dark',
+    tagline: 'Tu maîtrises et tu transmets.',
+  },
+};
+
+export type LevelStep = {
+  level: JumpLevel;
+  min: number;
+  tone: LevelTone;
+  tagline: string;
+};
+
+/**
+ * Every level, lowest first, with where it starts, its colour and its line:
+ * what the help on Mon parcours lists when a talent asks what the levels are.
+ */
+export function levelLadder(): LevelStep[] {
+  return JUMP_LEVELS.map((level) => ({ level, ...JUMP_LEVEL_TIERS[level] }));
+}
+
+/** The level after `level`, or null at the top. */
+function nextLevel(level: JumpLevel): JumpLevel | null {
+  return JUMP_LEVELS[JUMP_LEVELS.indexOf(level) + 1] ?? null;
+}
+
+/** The level an XP total has reached. A negative total is the first. */
 export function computeLevel(xp: number): JumpLevel {
-  if (xp >= 500) return 'Expert';
-  if (xp >= 200) return 'Apprentice';
-  return 'Novice';
+  let reached: JumpLevel = JUMP_LEVELS[0];
+  for (const level of JUMP_LEVELS) {
+    if (xp >= JUMP_LEVEL_TIERS[level].min) reached = level;
+  }
+  return reached;
+}
+
+export type LevelProgress = {
+  level: JumpLevel;
+  tone: LevelTone;
+  tagline: string;
+  min: number;
+  /** Null at the top level: there is nothing further to announce. */
+  next: { level: JumpLevel; min: number; xpToGo: number } | null;
+  /** How far through the current level, from 0 to 1; 1 at the top. */
+  ratio: number;
+};
+
+/**
+ * Where an XP total stands in its level: the level with its badge and line,
+ * the level after it (null at the top) with the XP left to reach it, and how
+ * far along towards it. Talent-facing only: the dev workspace never shows a
+ * level.
+ */
+export function levelProgress(xp: number): LevelProgress {
+  const level = computeLevel(xp);
+  const { min, tone, tagline } = JUMP_LEVEL_TIERS[level];
+  const following = nextLevel(level);
+  if (!following) return { level, tone, tagline, min, next: null, ratio: 1 };
+  const nextMin = JUMP_LEVEL_TIERS[following].min;
+  return {
+    level,
+    tone,
+    tagline,
+    min,
+    next: { level: following, min: nextMin, xpToGo: nextMin - xp },
+    ratio: Math.min(1, Math.max(0, (xp - min) / (nextMin - min))),
+  };
 }
 
 /**
- * Resolves a level name back to its XP bounds, used by the broadcast filter to
- * translate a chosen tier into an `xp` range query now that `level` is no
- * longer a column. Falls back to the first tier for unknown names.
+ * The level an XP total reached past the one `fromXp` stood in, or null when
+ * it is no higher. What the duck celebrates (#540): `fromXp` is the total the
+ * talent's level was last celebrated at, so a level is celebrated once, and a
+ * jump of two levels at once celebrates the one reached.
  */
-export function xpRangeForLevel(level: string): {
+export function levelReachedSince(
+  fromXp: number,
+  xp: number,
+): JumpLevel | null {
+  const reached = computeLevel(xp);
+  return JUMP_LEVELS.indexOf(reached) >
+    JUMP_LEVELS.indexOf(computeLevel(fromXp))
+    ? reached
+    : null;
+}
+
+/**
+ * The XP bounds of a level: from its own threshold up to the next level's,
+ * open-ended at the top (`maxExclusive: null`).
+ */
+export function xpRangeForLevel(level: JumpLevel): {
   min: number;
   maxExclusive: number | null;
 } {
-  const tier = XP_LEVEL_TIERS.find((t) => t.level === level);
-  return tier ?? XP_LEVEL_TIERS[0];
+  const following = nextLevel(level);
+  return {
+    min: JUMP_LEVEL_TIERS[level].min,
+    maxExclusive: following ? JUMP_LEVEL_TIERS[following].min : null,
+  };
+}
+
+/**
+ * A level's bounds as a filter on `Talent.xp`. A plain shape that Prisma's
+ * `IntFilter` accepts, so the broadcast audience and the engagement figures
+ * count a level with the same bounds.
+ */
+export function levelXpFilter(level: JumpLevel): { gte: number; lt?: number } {
+  const { min, maxExclusive } = xpRangeForLevel(level);
+  return maxExclusive === null ? { gte: min } : { gte: min, lt: maxExclusive };
+}
+
+/**
+ * The sentence under a level's bar, in the 2027 mockup's words: the XP left
+ * before the next level, or that there is none. One function, so the home card
+ * and Mon parcours say the same thing.
+ */
+export function levelToNext(progress: LevelProgress): string {
+  return progress.next
+    ? `${progress.next.xpToGo.toLocaleString('fr-FR')} XP avant le niveau ${progress.next.level}`
+    : 'Niveau maximum atteint';
 }

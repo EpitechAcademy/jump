@@ -14,6 +14,22 @@ import {
 // pixel layout) must go through here. Calling `Date.getHours()` directly
 // silently uses the browser's TZ, which is the bug class this module exists
 // to prevent.
+//
+// Two clocks, then, and each question has one:
+// - A campus fact (an activity at 9h, an event's day, a half-day of émargement,
+//   when a talent answered) is read on the campus clock: the talent, the
+//   parents, the team on site and the mails all say « 9h », and so does a
+//   recruiter reading the planning from Montréal.
+// - A line about the reader (the dev space's greeting) is read on the reader's
+//   clock: the browser's timezone, kept in the `READER_TIMEZONE_COOKIE` by the
+//   root layout and read back by `getReaderTimezone`, the campus's until then.
+// Both are read in the `load`, so the server render and the page agree.
+
+/**
+ * The cookie the browser's timezone travels in, so a `load` can read the
+ * reader's clock on the server render too. Set by the root layout.
+ */
+export const READER_TIMEZONE_COOKIE = 'tz';
 
 /** Calendar day in the campus timezone, ISO 8601 format `YYYY-MM-DD`. */
 export type DateKey = string;
@@ -69,17 +85,30 @@ export function toDateKey(instant: Date | string, tz: string): DateKey {
 }
 
 /**
- * The campus's wall clock at an instant: the hour (0 to 23) and the ISO weekday
- * (1 Monday to 7 Sunday). What anything said "by time of day" reads, a
- * greeting first: `Date.getHours()` would answer in the server's timezone on
- * the server render and in the browser's on the client.
+ * Whole calendar days from `from` to `to`: negative when `to` comes first. Two
+ * keys are two campus days already, so no timezone, daylight saving or runtime
+ * clock can bend the count.
  */
-export function campusClock(
+export function daysBetween(from: DateKey, to: DateKey): number {
+  return parseDate(to).compare(parseDate(from));
+}
+
+/**
+ * The wall clock of a timezone at an instant: the hour (0 to 23), the minute and
+ * the ISO weekday (1 Monday to 7 Sunday). The campus's for a campus fact, the
+ * reader's for a greeting. `Date.getHours()` would answer in the server's
+ * timezone on the server render and in the browser's on the client.
+ */
+export function clockAt(
   instant: Date | string,
   tz: string,
-): { hour: number; weekday: number } {
+): { hour: number; minute: number; weekday: number } {
   const z = fromDate(asDate(instant), tz);
-  return { hour: z.hour, weekday: getDayOfWeek(z, 'fr-FR') + 1 };
+  return {
+    hour: z.hour,
+    minute: z.minute,
+    weekday: getDayOfWeek(z, 'fr-FR') + 1,
+  };
 }
 
 /**

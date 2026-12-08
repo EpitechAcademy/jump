@@ -6,7 +6,7 @@
 
 ## Vue d'ensemble
 
-- **84** modèles · **33** enums · **117** relations
+- **93** modèles · **37** enums · **130** relations
 
 | Domaine | Modèles |
 | --- | ---: |
@@ -19,10 +19,11 @@
 | Minijeux | 3 |
 | Feedback | 7 |
 | Communication & Support | 5 |
-| Contenus & Centres d'intérêt | 5 |
+| Contenus & Centres d'intérêt | 7 |
+| Mascotte EpiDuck | 1 |
 | Analytique d'usage | 2 |
 | Configuration & Système | 12 |
-| Autres | 4 |
+| Autres | 10 |
 
 ## 1 · Authentification & Profils
 
@@ -171,8 +172,15 @@ erDiagram
     DateTime firstLoginAt
     Int streakDays
     DateTime streakLastDay
+    DateTime streakPreviousDay
     DateTime usageAnalyticsOptOutAt
     DateTime welcomeSeenAt
+    String mascotName
+    Mascot_Glasses mascotGlasses
+    Mascot_Scarf mascotScarf
+    Mascot_Hair mascotHair
+    DateTime mascotAsleepAt
+    Int levelCelebratedXp
     DateTime anonymizedAt
     DateTime createdAt
     DateTime updatedAt
@@ -351,6 +359,7 @@ erDiagram
     String feedbackFormId FK
     String diplomaTemplateId FK
     String closingTemplateId FK
+    String signupUrl
     String externalId UK
     DateTime devActivatedAt
     DateTime createdAt
@@ -360,6 +369,7 @@ erDiagram
     String key PK
     String label UK
     String color
+    Boolean keyEvent
     DateTime archivedAt
     DateTime createdAt
     DateTime updatedAt
@@ -381,6 +391,7 @@ erDiagram
     String feedbackFormId FK
     String diplomaTemplateId FK
     String closingTemplateId FK
+    DateTime archivedAt
     String createdById FK
     DateTime createdAt
     DateTime updatedAt
@@ -397,6 +408,7 @@ erDiagram
     String campusId FK
     String sfMemberStatus
     Boolean shownInDevSpace
+    Boolean attendanceAttested
     DateTime createdAt
     DateTime updatedAt
   }
@@ -617,6 +629,8 @@ erDiagram
     String activityId PK,FK
     Int position
     String labelOverride
+    DateTime day
+    PresenceSlot slot
     DateTime createdAt
   }
   Workshop_Participation {
@@ -681,6 +695,7 @@ erDiagram
     XpGrantSource source UK
     String sourceId UK
     Int amount
+    String eventId FK
     DateTime createdAt
     DateTime updatedAt
   }
@@ -698,9 +713,12 @@ erDiagram
   }
   Campus {
   }
+  Event {
+  }
   Talent ||--o{ XpGrant : "xpGrants"
   Campus |o--o{ XpGrant : "xpGrants"
   Campus |o--o{ XpReward : "xpRewards"
+  Event |o--o{ XpGrant : "xpGrants"
 ```
 
 ## 7 · Minijeux
@@ -739,6 +757,7 @@ erDiagram
     Int xpAwarded
     DateTime xpSeenAt
     Int rankXpAwarded
+    Int rankAtFinish
     DateTime rankXpSeenAt
   }
   Talent {
@@ -954,10 +973,11 @@ erDiagram
   }
   TalentHome_Highlight {
     String campusId PK,FK
+    String eventId FK
     String title
-    String summary
-    DateTime date
+    String text
     String url
+    String buttonLabel
     DateTime updatedAt
   }
   TalentHome_HighlightImage {
@@ -969,12 +989,32 @@ erDiagram
     Int width
     Int height
   }
+  EventConfig_Hero {
+    String eventId PK,FK
+    EventConfig_HeroStage stage PK
+    String title
+    String text
+    String buttonLabel
+    DateTime updatedAt
+  }
+  EventConfig_HeroImage {
+    String eventId PK,FK
+    EventConfig_HeroStage stage PK,FK
+    String sourceUrl
+    String key UK
+    String stillKey UK
+    String contentType
+    Int width
+    Int height
+  }
   Interest {
     String id PK
     String nom UK
+    String shortLabel
     String emoji
     String kind
     Int order
+    DateTime archivedAt
   }
   TalentInterest {
     String talentId PK,FK
@@ -984,14 +1024,39 @@ erDiagram
   }
   Campus {
   }
+  Event {
+  }
   Talent ||--o{ TalentInterest : "interests"
   Campus ||--|| TalentHome_Note : "homeNote"
   Campus ||--|| TalentHome_Highlight : "homeHighlight"
+  Event |o--o{ TalentHome_Highlight : "highlightedBy"
   TalentHome_Highlight ||--|| TalentHome_HighlightImage : "image"
+  Event ||--o{ EventConfig_Hero : "heroes"
   Interest ||--o{ TalentInterest : "talentInterests"
+  EventConfig_Hero ||--|| EventConfig_HeroImage : "image"
 ```
 
-## 11 · Analytique d'usage
+## 11 · Mascotte EpiDuck
+
+```mermaid
+erDiagram
+  Mascot_Line {
+    String id PK
+    String momentKey
+    String badgeKey FK
+    String text
+    DateTime startsOn
+    DateTime endsOn
+    DateTime archivedAt
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  Badge_Definition {
+  }
+  Badge_Definition |o--o{ Mascot_Line : "lines"
+```
+
+## 12 · Analytique d'usage
 
 ```mermaid
 erDiagram
@@ -1022,7 +1087,7 @@ erDiagram
   StaffProfile |o--o{ Usage_FeatureUse : "featureUses"
 ```
 
-## 12 · Configuration & Système
+## 13 · Configuration & Système
 
 ```mermaid
 erDiagram
@@ -1149,7 +1214,7 @@ erDiagram
   AdminApi_Token |o--o{ AdminApi_Call : "calls"
 ```
 
-## 13 · Autres
+## 14 · Autres
 
 ```mermaid
 erDiagram
@@ -1165,26 +1230,85 @@ erDiagram
   EventConfig_ShownStatus {
     String eventId PK,FK
     String status PK,FK
+    Boolean attestsAttendance
   }
   EventConfig_TemplateShownStatus {
     String templateId PK,FK
     String status PK,FK
+    Boolean attestsAttendance
   }
   Sync_MemberStatus {
     String status PK
     Boolean shownByDefault
+    Boolean attestsByDefault
     DateTime createdAt
     DateTime updatedAt
+  }
+  AdminDigest_Run {
+    String id PK
+    DateTime weekOf UK
+    DateTime startedAt
+    DateTime finishedAt
+    Int recipients
+    Int sent
+    Int failed
+    Boolean includedAdoption
+  }
+  Badge_Definition {
+    String key PK
+    String label UK
+    String condition
+    String groupKey
+    String art
+    String counterKey
+    Int threshold
+    DateTime periodFrom
+    DateTime periodTo
+    DateTime archivedAt
+    DateTime createdAt
+    DateTime updatedAt
+  }
+  Badge_RuleEvent {
+    String badgeKey PK,FK
+    String eventId PK,FK
+  }
+  Badge_RuleCategory {
+    String badgeKey PK,FK
+    String categoryKey PK,FK
+  }
+  Badge_RuleDomain {
+    String badgeKey PK,FK
+    String domainKey PK,FK
+  }
+  Badge_Award {
+    String talentId PK,FK
+    String badgeKey PK,FK
+    DateTime awardedAt
+    DateTime seenAt
+  }
+  Talent {
   }
   TalentHome_Note {
   }
   Event {
   }
+  EventConfig_Category {
+  }
   EventConfig_Template {
   }
+  Workshop_Domain {
+  }
+  Talent ||--o{ Badge_Award : "badges"
   TalentHome_Note ||--o{ TalentHome_NoteImage : "images"
   Event ||--o{ EventConfig_ShownStatus : "shownStatuses"
+  Event ||--o{ Badge_RuleEvent : "badgeRules"
   Sync_MemberStatus ||--o{ EventConfig_ShownStatus : "events"
+  EventConfig_Category ||--o{ Badge_RuleCategory : "badgeRules"
   EventConfig_Template ||--o{ EventConfig_TemplateShownStatus : "shownStatuses"
   Sync_MemberStatus ||--o{ EventConfig_TemplateShownStatus : "templates"
+  Workshop_Domain ||--o{ Badge_RuleDomain : "badgeRules"
+  Badge_Definition ||--o{ Badge_RuleEvent : "events"
+  Badge_Definition ||--o{ Badge_RuleCategory : "categories"
+  Badge_Definition ||--o{ Badge_RuleDomain : "domains"
+  Badge_Definition ||--o{ Badge_Award : "awards"
 ```

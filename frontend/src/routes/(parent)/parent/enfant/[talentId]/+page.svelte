@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Collapsible from '$lib/components/ui/collapsible';
+  import { Badge } from '#lib/components/ui/badge/index.ts';
+  import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
   import X from '@lucide/svelte/icons/x';
@@ -12,18 +12,18 @@
   import Clock from '@lucide/svelte/icons/clock';
   import MapPin from '@lucide/svelte/icons/map-pin';
   import Settings from '@lucide/svelte/icons/settings';
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import { resolve } from '$app/paths';
-  import { enter, stagger } from '$lib/motion';
-  import { renderMarkdown } from '$lib/markdown';
+  import { enter, stagger } from '#lib/motion/index.ts';
+  import { renderMarkdown } from '#lib/markdown.ts';
   import {
     CURRENT_DROIT_IMAGE_VERSION,
     droitImageClausesFor,
-  } from '$lib/content/droit-image';
+  } from '#lib/content/droit-image/index.ts';
   import ChildSignForm from '../../signature/ChildSignForm.svelte';
-  import TitleCursor from '$lib/components/layout/TitleCursor.svelte';
+  import TitleCursor from '#lib/components/layout/TitleCursor.svelte';
 
-  let { data, form } = $props();
+  let { data } = $props();
 
   // The clauses of the document about to be signed, taken FROM that document
   // rather than hand-copied beside it. A decision taken now commits to the
@@ -42,11 +42,13 @@
     special: 'Spécial',
   };
 
-  function formatTime(dateString: string | Date | undefined) {
-    if (!dateString) return '';
-    return new Date(dateString).toLocaleTimeString('fr-FR', {
+  // An hour of the programme, on the event's campus clock: the one it was
+  // announced on, wherever the parent reads it from.
+  function formatTime(date: string | Date, timeZone: string) {
+    return new Date(date).toLocaleTimeString('fr-FR', {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone,
     });
   }
 </script>
@@ -61,7 +63,7 @@
     <div class="flex items-center gap-4">
       {#if data.hasMultipleChildren}
         <a
-          href={resolve('/parent')}
+          href={resolve('parent')}
           aria-label="Revenir à la liste de vos enfants"
           class="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card shadow-raised transition-colors hover:bg-background"
         >
@@ -82,7 +84,7 @@
         </p>
       </div>
       <a
-        href={resolve('/parent/settings')}
+        href={resolve('parent/settings')}
         class="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground-secondary"
       >
         <Settings class="h-4 w-4" />
@@ -121,7 +123,7 @@
               child={data.child}
               {droitImageBody}
               {droitImageRefusalBody}
-              error={form?.error}
+              form={data.form}
             />
           </div>
         </div>
@@ -160,7 +162,7 @@
                 child={data.child}
                 {droitImageBody}
                 {droitImageRefusalBody}
-                error={form?.error}
+                form={data.form}
               />
             </div>
           </Collapsible.Content>
@@ -183,9 +185,6 @@
           >
             <MapPin class="h-4 w-4 text-epi-blue" />
             <span>{data.todayPlanning.eventName}</span>
-            <span class="text-muted-foreground">•</span>
-            <Clock class="h-4 w-4" />
-            <span>{formatTime(data.todayPlanning.eventDate)}</span>
           </div>
         </div>
 
@@ -201,7 +200,8 @@
                   <div class="mb-2 flex items-center gap-2">
                     <Clock class="h-3.5 w-3.5 shrink-0 text-epi-blue" />
                     <span class="epi-overline text-muted-foreground">
-                      {formatTime(slot.startTime)} - {formatTime(slot.endTime)}
+                      {formatTime(slot.startTime, data.todayPlanning.timezone)} -
+                      {formatTime(slot.endTime, data.todayPlanning.timezone)}
                     </span>
                   </div>
 
@@ -318,8 +318,9 @@
                                 class="h-3.5 w-3.5 shrink-0 text-epi-blue"
                               />
                               <span class="epi-overline text-muted-foreground">
-                                {formatTime(slot.startTime)} - {formatTime(
+                                {formatTime(slot.startTime, event.timezone)} - {formatTime(
                                   slot.endTime,
+                                  event.timezone,
                                 )}
                               </span>
                             </div>

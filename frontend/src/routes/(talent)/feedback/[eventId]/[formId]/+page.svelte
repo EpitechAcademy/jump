@@ -1,37 +1,47 @@
 <script lang="ts">
+  import { isHttpError } from '@sveltejs/kit';
+  import { invalidate } from '$app/navigation';
   import { toast } from 'svelte-sonner';
-  import TalentPageHeader from '$lib/components/talent/TalentPageHeader.svelte';
-  import TalentFooter from '$lib/components/talent/TalentFooter.svelte';
-  import ChatScreen from '$lib/components/feedback/ChatScreen.svelte';
-  import type { Answers } from '$lib/domain/feedbackForms/schema';
+  import TalentPageHeader from '#lib/components/talent/TalentPageHeader.svelte';
+  import TalentFooter from '#lib/components/talent/TalentFooter.svelte';
+  import ChatScreen from '#lib/components/feedback/ChatScreen.svelte';
+  import type { Answers } from '#lib/domain/feedbackForms/schema.ts';
+  import { FEEDBACK_INVITATION_KEY } from '#lib/domain/feedback.ts';
+  import { duckHosts } from '#lib/domain/mascot.ts';
+  import { useMascot } from '#lib/components/mascot/mascotController.svelte.ts';
+  import { submitFeedback } from './feedback.remote.ts';
 
   let { data } = $props();
-
-  let submitted = $state(false);
-  let submitting = $state(false);
+  const mascot = useMascot();
 
   async function handleSubmit(answers: Answers) {
-    if (submitting || submitted) return;
-    submitting = true;
     try {
-      const res = await fetch(`/api/feedback/${data.eventId}/${data.formId}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ answers }),
+      await submitFeedback({
+        eventId: data.eventId,
+        formId: data.formId,
+        answers,
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(body?.message ?? 'Erreur serveur');
+      // Nothing left to ask for (#566). Never `refreshAll`: this page's own load
+      // sends home a talent who answered, over the closing thanks.
+      void invalidate(FEEDBACK_INVITATION_KEY);
+      // Thanked once the answers are kept, never over a failure (#540). A
+      // questionnaire he hosted has just thanked the talent in his name: the
+      // header's duck only beams, or the talent reads the same voice twice.
+      if (duckHosts(data.formSchema)) mascot()?.rejoice();
+      else {
+        mascot()?.react({
+          moment: 'feedbackDone',
+          tokens: { evenement: data.eventName },
+        });
       }
-      submitted = true;
-    } catch (err) {
+    } catch (e) {
+      // A refusal carries its own French message (`Réponses invalides : …`);
+      // anything else is ours, and says only that it failed.
       toast.error(
-        err instanceof Error
-          ? err.message
+        isHttpError(e) && e.status < 500
+          ? e.body.message
           : "Erreur lors de l'enregistrement. Réessaie.",
       );
-    } finally {
-      submitting = false;
     }
   }
 </script>
@@ -55,6 +65,7 @@
         onSubmit={handleSubmit}
         identity={data.identity}
         audience="authenticated"
+        mascot={mascot()?.look}
       />
     </div>
   </div>

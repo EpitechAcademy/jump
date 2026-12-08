@@ -1,29 +1,32 @@
 import { Prisma } from '@prisma/client';
 import { recomputeAttendance } from './attendance';
-import { prisma } from '$lib/server/db';
+import { prisma } from '#lib/server/db.ts';
 import {
   changeUserEmail,
   EmailChangeConflict,
-} from '$lib/server/services/userEmail';
+} from '#lib/server/services/userEmail.ts';
 import {
   clearLegacyDocumentKeys,
   deleteDocumentObjects,
   documentKeysOf,
   TALENT_DOCUMENT_KEYS_SELECT,
-} from '$lib/server/services/onboardingDocuments';
+} from '#lib/server/services/onboardingDocuments.ts';
 import {
   findUnreferencedParentAccount,
   deleteParentAccountCascade,
-} from '$lib/server/services/parentAccount';
+} from '#lib/server/services/parentAccount.ts';
 import {
   clearGuardianActs,
   clearOnboardingTimestamps,
   clearTalentOnboardingArtifacts,
-} from '$lib/domain/talentOnboarding';
-import { clearGuardianContacts, guardianEmailsOf } from '$lib/domain/contact';
-import { clearSignInStreak } from '$lib/server/services/signInStreak';
-import { schoolYearOf } from '$lib/domain/schoolYear';
-import { upsertSchoolingYearRecord } from '$lib/server/services/schoolingService';
+} from '#lib/domain/talentOnboarding.ts';
+import {
+  clearGuardianContacts,
+  guardianEmailsOf,
+} from '#lib/domain/contact.ts';
+import { clearSignInStreak } from '#lib/server/services/signInStreak.ts';
+import { schoolYearOf } from '#lib/domain/schoolYear.ts';
+import { upsertSchoolingYearRecord } from '#lib/server/services/schoolingService.ts';
 
 /**
  * Why `ensureTalentUser` could not give a talent a login: no Salesforce address
@@ -309,6 +312,11 @@ export async function resetTalentToImport(talentId: string): Promise<void> {
     // which is the mirror behaving as one.
     await tx.workshop_Participation.deleteMany({ where: { talentId } });
     await tx.xpGrant.deleteMany({ where: { talentId } });
+    // The badges were earned on the XP, games and activities just deleted
+    // (#448): the talent returned to import starts the collection again, and
+    // earns back what the facts that stay (the enrolments, the visits Salesforce
+    // attests) still give at the next sweep.
+    await tx.badge_Award.deleteMany({ where: { talentId } });
     await tx.eventPresence.deleteMany({ where: { talentId } });
     // The closings and émargement just deleted were proofs of the talent's
     // visits; the enrolments, which the sync owns, stay.
@@ -346,6 +354,9 @@ export async function resetTalentToImport(talentId: string): Promise<void> {
         phone: sf?.phone ?? null,
         civilite: sf?.civilite ?? null,
         xp: 0,
+        // What the duck has celebrated goes with the XP it celebrated: back at
+        // zero, the first level reached again is celebrated again.
+        levelCelebratedXp: 0,
         eventsCount: 0,
         ...clearGuardianActs(),
         // The two legacy PDF keys, collected above and deleted post-commit.

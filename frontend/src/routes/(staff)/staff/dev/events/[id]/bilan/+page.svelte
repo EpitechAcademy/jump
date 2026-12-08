@@ -1,18 +1,18 @@
 <script lang="ts">
   import { page } from '$app/state';
   import QrCode from '@lucide/svelte/icons/qr-code';
-  import { Button } from '$lib/components/ui/button';
-  import * as Tooltip from '$lib/components/ui/tooltip';
-  import PageHeader from '$lib/components/layout/PageHeader.svelte';
-  import ResultsSkeleton from '$lib/components/staff/ResultsSkeleton.svelte';
-  import ResultsNotice from '$lib/components/staff/ResultsNotice.svelte';
-  import EmptyCohortNotice from '$lib/components/dev/EmptyCohortNotice.svelte';
-  import ResultsLayout from '$lib/components/staff/ResultsLayout.svelte';
-  import QrProjectionDialog from '$lib/components/staff/QrProjectionDialog.svelte';
-  import CopyButton from '$lib/components/ui/CopyButton.svelte';
-  import { cohortNounForms, eventDisplayName } from '$lib/domain/event';
-  import TitleLineSearch from '$lib/components/staff/datatable/TitleLineSearch.svelte';
-  import { createUrlSearch } from '$lib/components/staff/datatable/urlSearch.svelte';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+  import PageHeader from '#lib/components/layout/PageHeader.svelte';
+  import ResultsSkeleton from '#lib/components/staff/ResultsSkeleton.svelte';
+  import ResultsNotice from '#lib/components/staff/ResultsNotice.svelte';
+  import EmptyCohortNotice from '#lib/components/dev/EmptyCohortNotice.svelte';
+  import ResultsLayout from '#lib/components/staff/ResultsLayout.svelte';
+  import QrProjectionDialog from '#lib/components/staff/QrProjectionDialog.svelte';
+  import CopyButton from '#lib/components/ui/CopyButton.svelte';
+  import { cohortNounForms, eventDisplayName } from '#lib/domain/event.ts';
+  import TitleLineSearch from '#lib/components/staff/datatable/TitleLineSearch.svelte';
+  import { createUrlSearch } from '#lib/components/staff/datatable/urlSearch.svelte.ts';
   import type { PageData } from './$types';
   import BilanRoster from './components/BilanRoster.svelte';
   import StatsPanel from './components/StatsPanel.svelte';
@@ -96,6 +96,7 @@
             recoOptions={cohort.recoOptions}
             eventId={data.event.id}
             cohortNoun={data.event.cohortNoun}
+            timezone={data.timezone}
             {search}
           />
         {/snippet}

@@ -197,8 +197,15 @@
    Ink inversion.
 
    The ink variants exist only to survive a light background. On a dark one the
-   raw brand hues are the legible ones (tech 13.69:1 on --card, together
-   8.70:1), so the two sets swap.
+   raw brand hues are the legible ones (on the dark --card: tech 13.69:1,
+   together 6.04:1, tomorrow 5.89:1, all past AA), so the two sets swap and the
+   charte's own orange and magenta are what a dark screen shows. They once
+   lifted to tints of their own (#ff9878, #ff7ef6), lighter than they needed to
+   be and in no charte. Warning has no brand hue to swap to: it stays Jump's.
+
+   Not on the brand blue. A blue `.on-dark` surface (a hero, a pressed tile)
+   takes the swap too, and there the raw orange is 2.32:1: no component paints
+   an ink as text on blue today, and none should, white is the text there.
 
    `.dark` is the theme. `.on-dark` is a surface that is dark whatever the theme
    is: the sidebar, the staff top bar, a brand-blue hero, a pressed tile. Put it
@@ -210,8 +217,8 @@
 .dark,
 .on-dark {
   --epi-tech-ink: var(--epi-tech);
-  --epi-together-ink: #ff9878; /* 8.70:1 */
-  --epi-tomorrow-ink: #ff7ef6; /* 8.31:1 */
+  --epi-together-ink: var(--epi-together); /* 6.04:1 */
+  --epi-tomorrow-ink: var(--epi-tomorrow); /* 5.89:1 */
   --epi-warning-ink: #ffd15c; /* 12.62:1 */
 
   /* Every role derived from an ink is re-declared here, and has to be.
@@ -421,6 +428,20 @@
   @apply text-[0.6875rem] leading-[1.2] font-bold tracking-[0.04em] uppercase;
 }
 
+/* A one-line Anton title that ends on an ellipsis when it runs out of room.
+   `truncate` alone clips it: it is overflow-hidden, and the condensed uppercase
+   face carries its accents (Ê, É, Ô) above the cap line, outside the tight line
+   box the display tokens set, so « CÔME » lost its circumflex in the home
+   greeting. The padding grows the clip box by the accents' height and the
+   negative margin gives it back, so the line keeps its outer size and its
+   vertical centring against whatever sits beside it. In em, so it follows
+   every display size. */
+@utility display-truncate {
+  @apply truncate;
+  padding-block: 0.25em;
+  margin-block: -0.25em;
+}
+
 /* Terminal cursor ending a title: TITRE_ . Decorative, so it is generated
    rather than a DOM node, and assistive tech does not read it. The neon green
    is 1.33:1 on white, so on a light surface the signature would simply be
@@ -501,14 +522,6 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
-  }
-
-  .app-header {
-    view-transition-name: main-header;
-  }
-
-  .app-sidebar {
-    view-transition-name: main-sidebar;
   }
 }
 
@@ -710,10 +723,29 @@
   }
 }
 
+/* --- View transitions (DESIGN.md § Motion) ----------------------------------
+   When one runs is decided in `#lib/motion/viewTransition.ts`; how it moves is
+   decided here, on the motion tokens rather than the browser's 250ms `ease`. */
+
+/* A change of page: the old page and the new one crossfade at `base`. Both
+   halves share one duration and one curve on purpose, although an exit is
+   otherwise faster than an entrance: the browser blends the pair so that
+   their opacities add up, and that sum is whole only while the two run on the
+   same curve. An old half at `fast` would dim every pixel the two pages share,
+   the navigation rail included, for the last 80ms. The groups follow, so the
+   transition ends with its fade rather than 50ms after it. A fade has nothing
+   that moves, so it is the same under `prefers-reduced-motion`. */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--motion-ease-standard);
+}
+
 /* --- Less motion, not none (DESIGN.md § Motion) -----------------------------
    Asked for less motion, what moves stops moving and what fades keeps fading:
    a dialog still appears softly, it just no longer grows or slides. Svelte
-   transitions get this from `$lib/motion`; this block covers the rest, and it
+   transitions get this from `#lib/motion`; this block covers the rest, and it
    sits outside every `@layer` on purpose, because an unlayered rule beats a
    layered utility whatever its specificity, so no `!important` is needed. */
 @media (prefers-reduced-motion: reduce) {

@@ -45,11 +45,11 @@ test.describe('un talent inscrit à un événement qui propose une activité', (
     ).not.toBe('');
 
     await page.goto('/');
-    // The event runs today, so its activity is the hero, not a row further
+    // The event runs today, so its activities are the hero, not a row further
     // down.
-    const hero = page.getByRole('region', { name: 'Ton activité du jour' });
+    const hero = page.getByRole('region', { name: 'En ce moment' });
     await expect(hero).toBeVisible();
-    const enter = hero.locator('form[action^="/activites/"]');
+    const enter = hero.locator(`form[action="/activites/${E2E.workshopSlug}"]`);
     await expect(enter).toBeVisible();
     // A new tab, which is what leaves this one alive to come back to.
     await expect(enter).toHaveAttribute('target', '_blank');
@@ -97,18 +97,22 @@ test.describe('un talent inscrit à un événement qui propose une activité', (
     // second return revalidates while the server still owes the same XP. That
     // is the window where the page has to know it already celebrated them, and
     // where re-running the effect must not cut the float it is already playing.
-    const acks: unknown[] = [];
+    // Kit mounts the command at `/_app/remote/<module hash>/<export name>`.
+    const isAck = (url: string) =>
+      new URL(url).pathname.endsWith('/ackCelebrations');
+    let acks = 0;
     page.on('request', (sent) => {
-      if (new URL(sent.url()).pathname === '/api/workshops/rewards-seen') {
-        acks.push(sent.postDataJSON());
-      }
+      if (isAck(sent.url())) acks += 1;
     });
     let releaseAck!: () => void;
     const ackHeld = new Promise<void>((resolve) => (releaseAck = resolve));
-    await page.route('**/api/workshops/rewards-seen', async (route) => {
-      await ackHeld;
-      await route.continue();
-    });
+    await page.route(
+      (url) => isAck(url.href),
+      async (route) => {
+        await ackHeld;
+        await route.continue();
+      },
+    );
     const revalidated = () =>
       page.waitForResponse((response) =>
         response.url().includes('__data.json'),
@@ -125,35 +129,36 @@ test.describe('un talent inscrit à un événement qui propose une activité', (
       document.dispatchEvent(new Event('visibilitychange')),
     );
     await revalidation;
-    const ackLanded = page.waitForResponse((response) =>
-      response.url().endsWith('/api/workshops/rewards-seen'),
-    );
+    const ackLanded = page.waitForResponse((response) => isAck(response.url()));
     releaseAck();
     expect((await ackLanded).status()).toBe(200);
 
-    // The 300 points CTFd reported, one XP each. Asserted on the toast rather
-    // than on the float: the float counts its number up over 900 ms and hides
-    // at 2500, so its text exists for a moment, while the toast carries the
-    // amount as one string for six seconds.
-    const toast = page.getByText('Tu gagnes +300 XP', { exact: false });
-    await expect(toast).toBeVisible();
-    await expect(toast).toHaveCount(1);
-    // Acknowledged once, with the amount that was on screen.
-    expect(acks).toEqual([
-      { upTo: [{ activityId: E2E.workshopActivityId, amount: 300 }] },
-    ]);
+    // The 300 points CTFd reported, one XP each, said by the duck on his
+    // stage (#540) in the migration's default line for activity XP. Asserted
+    // on his bubble rather than on the float, which counts its number up over
+    // 900 ms: the bubble carries the amount as one string for the whole beat.
+    const said = page.getByText('Ton activité avance : +300 XP !', {
+      exact: false,
+    });
+    const bubble = page.getByText(
+      'Ton activité avance : +300 XP ! Continue, chaque étape compte.',
+      { exact: true },
+    );
+    await expect(bubble).toBeVisible();
+    await expect(bubble).toHaveCount(1);
+    // Acknowledged once. That it carried the amount on screen is what the
+    // reload below asserts: nothing is owed any more.
+    expect(acks).toBe(1);
     await expect(page.getByText('Activité en cours')).toBeVisible();
-    await expect(hero).toContainText('5 / 10 étapes validées');
+    await expect(hero).toContainText('Étape 6 / 10');
 
     // And it is owed once. A second return celebrates nothing, because the
     // acknowledgement went out with the first.
     await page.reload();
-    await expect(hero).toContainText('5 / 10 étapes validées');
+    await expect(hero).toContainText('Étape 6 / 10');
     await page.evaluate(() =>
       document.dispatchEvent(new Event('visibilitychange')),
     );
-    await expect(
-      page.getByText('Tu gagnes +300 XP', { exact: false }),
-    ).toHaveCount(0);
+    await expect(said).toHaveCount(0);
   });
 });

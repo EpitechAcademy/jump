@@ -1,8 +1,7 @@
-import type { User, Session } from '$lib/server/auth';
+import type { User, Session } from '#lib/server/auth.ts';
 import type { StaffProfile, Talent, Campus } from '@prisma/client';
-import type { StaffGroup } from '$lib/domain/permissions';
-import type { EventLifecycleStatus } from '$lib/domain/eventLifecycle';
-import type { PlanningPreview } from '$lib/server/talentPlanningPreview';
+import type { StaffGroup } from '#lib/domain/permissions.ts';
+import type { EventLifecycleStatus } from '#lib/domain/eventLifecycle.ts';
 
 declare global {
   namespace App {
@@ -32,19 +31,20 @@ declare global {
        */
       talentCampusId: string | null;
       /**
+       * The IANA timezone the current talent's days are read in, from the same
+       * resolve: their campus's, or `Europe/Paris` (the `Campus.timezone`
+       * default) for a talent with no enrolment. Null for staff and anonymous
+       * requests. What "today" means for a talent, on the server and the page
+       * alike: their sign-in day, and the day EpiDuck greets them on.
+       */
+      talentTimezone: string | null;
+      /**
        * Dev-tooling override of the perceived stage phase. Only set when
        * an admin is impersonating a dev/superdev *and* on a /staff/dev
        * path. Lets developers preview phase-specific UI without mutating
        * event dates. See {@link readDevPhaseOverride}.
        */
       stagePhaseOverride: EventLifecycleStatus | null;
-      /**
-       * Dev-tooling preview of the talent home's session card.
-       * Only set when an admin is impersonating a talent. Lets staff cycle the
-       * card through its states (event en cours / prochaine session / rien)
-       * without seeding events. See {@link readPlanningPreview}.
-       */
-      planningPreview: PlanningPreview | null;
       /**
        * The real admin behind an impersonated session. Set only when
        * `session.impersonatedBy` is present and that user is still an admin:
@@ -65,7 +65,7 @@ declare global {
       } | null;
       /**
        * Whether the current user has armed "real sends" on a trapped env (see
-       * `$lib/server/armRealSends`). Drives the global red banner; the trap
+       * `#lib/server/armRealSends`). Drives the global red banner; the trap
        * itself reads it via the request context.
        */
       armedRealSends: boolean;
@@ -73,7 +73,7 @@ declare global {
       armedRealSendsUntil: Date | null;
       /**
        * An armed dev-redirect pin for a logged-out request (see
-       * `$lib/server/devRedirectPin`): routes trapped login (OTP) mail to the
+       * `#lib/server/devRedirectPin`): routes trapped login (OTP) mail to the
        * pinned admin so they can test the real logged-out login flow. Drives
        * the global amber banner; `to` is the predicted destination, `until` the
        * auto-clear deadline. Null when no valid pin is present.

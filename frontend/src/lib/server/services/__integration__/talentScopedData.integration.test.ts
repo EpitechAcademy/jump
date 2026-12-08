@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
-import { prisma } from '$lib/server/db';
-import { anonymizeTalent } from '$lib/server/services/anonymizationService';
+import { prisma } from '#lib/server/db.ts';
+import { anonymizeTalent } from '#lib/server/services/anonymizationService.ts';
 import {
   resetTalentToImport,
   TalentAlreadyErased,
-} from '$lib/server/services/talentAccount';
-import { mergeTalents } from '$lib/server/services/talentMergeService';
+} from '#lib/server/services/talentAccount.ts';
+import { mergeTalents } from '#lib/server/services/talentMergeService.ts';
 import { loadDatamodel } from '../../../../../scripts/seed/schema';
 import { assertTestDatabase } from './testDatabase';
 
@@ -39,7 +39,7 @@ import { assertTestDatabase } from './testDatabase';
  */
 
 const deletedObjects = vi.hoisted(() => [] as string[]);
-vi.mock('$lib/server/infra/storage', () => ({
+vi.mock('#lib/server/infra/storage.ts', () => ({
   getStorage: () => ({
     delete: async (key: string) => {
       deletedObjects.push(key);
@@ -145,6 +145,14 @@ const GUARDIAN_ACTS = [
   'parentRulesSignedCity',
 ] as const;
 
+/** EpiDuck's look and sleep, every column of it but the name a talent typed. */
+const MASCOT_PREFERENCES = [
+  'mascotGlasses',
+  'mascotScarf',
+  'mascotHair',
+  'mascotAsleepAt',
+] as const;
+
 /** Both guardians' contact details. */
 const GUARDIAN_CONTACTS = [
   'parentType',
@@ -231,6 +239,10 @@ const ERASURE: Policy = {
       fate: 'keep',
       why: 'Ids and counters only; the CTFd accounts are erased by the instances, which ask /api/workshops/erasures.',
     },
+    Badge_Award: {
+      fate: 'delete',
+      why: "The collection is the talent's own and no figure counts it: it goes with the account (#448 AC9).",
+    },
     AuthIdentityRepair: {
       fate: 'scrub',
       columns: ['fromEmail', 'toEmail'],
@@ -263,6 +275,11 @@ const ERASURE: Policy = {
     },
     {
       fate: 'keep',
+      why: 'The XP total the duck last celebrated a level at: no identity in it, and nobody signs in as an erased talent to be shown one again.',
+      columns: ['levelCelebratedXp'],
+    },
+    {
+      fate: 'keep',
       why: 'The activity facts the retention figures read (cohortProfile counts the connected, featureUsage the population), with no identity in them.',
       columns: ['lastActiveAt', 'firstLoginAt'],
     },
@@ -270,6 +287,16 @@ const ERASURE: Policy = {
       fate: 'keep',
       why: 'A privacy preference the talent set, harmless to keep.',
       columns: ['usageAnalyticsOptOutAt'],
+    },
+    {
+      fate: 'keep',
+      why: "EpiDuck's accessories and sleep: a cosmetic preference that names nobody.",
+      columns: MASCOT_PREFERENCES,
+    },
+    {
+      fate: 'null',
+      why: 'The name the talent gave their EpiDuck, typed by a minor, can be their own nickname.',
+      columns: ['mascotName'],
     },
     {
       fate: 'rewrite',
@@ -332,8 +359,8 @@ const ERASURE: Policy = {
     },
     {
       fate: 'null',
-      why: 'The day that run last grew, with it.',
-      columns: ['streakLastDay'],
+      why: 'The day that run last grew, and the visit day before it, with it.',
+      columns: ['streakLastDay', 'streakPreviousDay'],
     },
   ],
 };
@@ -384,6 +411,10 @@ const RESET: Policy = {
       fate: 'delete',
       why: 'A kept xpCelebrated outlives the XpGrant delete, so XP re-earned from zero would never float until they passed it.',
     },
+    Badge_Award: {
+      fate: 'delete',
+      why: 'Earned on the XP, games and activities the reset deletes; what the kept facts still give comes back at the next sweep.',
+    },
     XpGrant: { fate: 'delete', why: 'Earned after import.' },
     EventPresence: {
       fate: 'delete',
@@ -413,6 +444,11 @@ const RESET: Policy = {
       columns: ['usageAnalyticsOptOutAt', 'anonymizedAt'],
     },
     {
+      fate: 'keep',
+      why: "The talent's EpiDuck: a reset re-imports Salesforce and voids the onboarding, not a preference the talent set.",
+      columns: ['mascotName', ...MASCOT_PREFERENCES],
+    },
+    {
       fate: 'rewrite',
       why: "Re-seeded from the Salesforce mirror, as the worker's first import seeds them.",
       columns: ['nom', 'prenom', 'phone', 'civilite', 'niveau', 'schoolId'],
@@ -421,6 +457,11 @@ const RESET: Policy = {
       fate: 'rewrite',
       why: 'The XP projections, zeroed with the ledger and the marks they project.',
       columns: ['xp', 'eventsCount'],
+    },
+    {
+      fate: 'rewrite',
+      why: 'Zeroed with the XP it celebrated, so the first level reached again is celebrated again.',
+      columns: ['levelCelebratedXp'],
     },
     {
       fate: 'rewrite',
@@ -473,8 +514,8 @@ const RESET: Policy = {
     },
     {
       fate: 'null',
-      why: 'The day that run last grew, with it.',
-      columns: ['streakLastDay'],
+      why: 'The day that run last grew, and the visit day before it, with it.',
+      columns: ['streakLastDay', 'streakPreviousDay'],
     },
   ],
 };
@@ -500,6 +541,10 @@ const MERGE: Policy = {
     Workshop_Participation: {
       fate: 'move',
       why: 'Taken part in by the person.',
+    },
+    Badge_Award: {
+      fate: 'move',
+      why: 'Earned by the person; a badge both held is kept once, on the earlier day.',
     },
     XpGrant: {
       fate: 'move',
@@ -567,6 +612,9 @@ const MERGE: Policy = {
         'firstLoginAt',
         'streakDays',
         'streakLastDay',
+        'streakPreviousDay',
+        'mascotName',
+        ...MASCOT_PREFERENCES,
       ],
     },
     {
@@ -594,6 +642,11 @@ const MERGE: Policy = {
       fate: 'rewrite',
       why: 'Recomputed over the ledger and the marks the survivor now holds.',
       columns: ['xp', 'eventsCount'],
+    },
+    {
+      fate: 'keep',
+      why: 'What the person was shown: an absorbed record was never used, so it saw no celebration, and a level the moved XP reach is one the person has not seen.',
+      columns: ['levelCelebratedXp'],
     },
     {
       fate: 'rewrite',
@@ -678,6 +731,7 @@ describe('what erasure, reset and merge do to every talent table (integration)',
     instanceId: '',
     activityId: '',
     interestId: '',
+    badgeKey: '',
   };
   const userIds: string[] = [];
 
@@ -881,6 +935,9 @@ describe('what erasure, reset and merge do to every talent table (integration)',
         campusId: created.campusId,
         xpCelebrated: 480,
       },
+    });
+    await prisma.badge_Award.create({
+      data: { talentId, badgeKey: created.badgeKey, awardedAt: new Date() },
     });
     await prisma.sync_Error.createMany({
       data: [
@@ -1220,6 +1277,19 @@ describe('what erasure, reset and merge do to every talent table (integration)',
         data: { nom: `Scoped ${stamp}`, order: 999 },
       })
     ).id;
+    created.badgeKey = (
+      await prisma.badge_Definition.create({
+        data: {
+          key: `scoped-${stamp}`,
+          label: `Scoped ${stamp}`,
+          condition: 'A gagné 1 XP',
+          groupKey: 'succes',
+          art: '<circle cx="40" cy="40" r="36" fill="#013afb" stroke="#ffffff" stroke-width="5"></circle>',
+          counterKey: 'xp',
+          threshold: 1,
+        },
+      })
+    ).key;
 
     // Erasure, run as both of its callers run it: inside a transaction.
     {
@@ -1343,6 +1413,10 @@ describe('what erasure, reset and merge do to every talent table (integration)',
     });
     await prisma.talent.deleteMany({ where: { id: { in: talents } } });
     await prisma.bauth_user.deleteMany({ where: { id: { in: userIds } } });
+    // Its awards went with the talents (cascade).
+    await prisma.badge_Definition.deleteMany({
+      where: { key: created.badgeKey },
+    });
     await prisma.event.deleteMany({ where: { id: created.eventId } });
     await prisma.broadcast.deleteMany({ where: { id: created.broadcastId } });
     await prisma.messageTemplate.deleteMany({

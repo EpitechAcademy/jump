@@ -3,50 +3,29 @@
     buildHaystack,
     matchesAllTokens,
     searchTokens,
-  } from '$lib/components/staff/datatable/search';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import { Badge } from '$lib/components/ui/badge';
-  import * as Table from '$lib/components/ui/table';
-  import { Input } from '$lib/components/ui/input';
+  } from '#lib/components/staff/datatable/search.ts';
+  import * as Dialog from '#lib/components/ui/dialog/index.ts';
+  import { Badge } from '#lib/components/ui/badge/index.ts';
+  import * as Table from '#lib/components/ui/table/index.ts';
+  import { Input } from '#lib/components/ui/input/index.ts';
   import Search from '@lucide/svelte/icons/search';
   import Database from '@lucide/svelte/icons/database';
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
-  import * as Tooltip from '$lib/components/ui/tooltip';
-  import { InfoTooltip } from '$lib/components/ui/info-tooltip';
+  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+  import { InfoTooltip } from '#lib/components/ui/info-tooltip/index.ts';
   import {
     SF_STATUS_CLASS_LABELS,
     type SfStatusClass,
-  } from '$lib/domain/sfMemberStatus';
+  } from '#lib/domain/sfMemberStatus.ts';
+  import { sfMembers } from './sfMembers.remote';
+  import { refreshWhenReused } from '#lib/components/remoteQuery.svelte.ts';
 
-  type ParticipationRow = {
-    id: string;
-    talentId: string;
-    nom: string;
-    prenom: string;
-    email: string | null;
-    phone: string | null;
-    schoolName: string | null;
-    sfMemberStatus: string | null;
-    statusClass: SfStatusClass;
-    isVisibleInDevSpace: boolean;
-    updatedAt: string;
-  };
-
-  type InspectorData = {
-    event: {
-      id: string;
-      displayName: string;
-      externalId: string | null;
-    };
-    total: number;
-    totalVisible: number;
-    totalHidden: number;
-    totalUnrecognised: number;
-    participations: ParticipationRow[];
-  };
+  type ParticipationRow = NonNullable<
+    ReturnType<typeof sfMembers>['current']
+  >['participations'][number];
 
   let {
     open = $bindable(false),
@@ -58,38 +37,21 @@
     eventTitle?: string;
   } = $props();
 
-  let loading = $state(false);
-  let errorMsg = $state<string | null>(null);
-  let data = $state<InspectorData | null>(null);
   let search = $state('');
   let filterVisibility = $state<'all' | 'visible' | 'hidden'>('all');
 
-  async function loadData() {
-    if (!eventId) return;
-    loading = true;
-    errorMsg = null;
-    try {
-      const res = await fetch(`/api/admin/events/${eventId}/participations`);
-      if (!res.ok) throw new Error(`Erreur HTTP ${res.status}`);
-      data = await res.json();
-    } catch (e) {
-      errorMsg = e instanceof Error ? e.message : 'Erreur de chargement';
-    } finally {
-      loading = false;
-    }
-  }
+  // Asked while the dialog is open, one query per event: the body always reads
+  // the event the dialog is open on, and an answer for one opened before lands
+  // on a query nothing reads any more.
+  const inspection = $derived(open && eventId ? sfMembers(eventId) : null);
+  refreshWhenReused(() => inspection);
+  const data = $derived(inspection?.current);
 
-  let loadedFor = $state<string | null>(null);
-
+  // A closed dialog starts the next one from the whole list.
   $effect(() => {
-    if (open && eventId && eventId !== loadedFor) {
-      loadData();
-      loadedFor = eventId;
-    } else if (!open && loadedFor !== null) {
-      loadedFor = null;
-      search = '';
-      filterVisibility = 'all';
-    }
+    if (open) return;
+    search = '';
+    filterVisibility = 'all';
   });
 
   const filteredRows = $derived.by(() => {
@@ -171,19 +133,19 @@
     </Dialog.Header>
 
     <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      {#if loading && !data}
+      {#if inspection && !inspection.ready && !inspection.error}
         <div
           class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"
         >
           <LoaderCircle class="h-4 w-4 animate-spin" />
           Chargement…
         </div>
-      {:else if errorMsg}
+      {:else if inspection?.error}
         <div
           class="m-4 flex items-center gap-2 rounded-sm border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive sm:m-6"
         >
           <TriangleAlert class="h-4 w-4 shrink-0" />
-          {errorMsg}
+          Chargement impossible. Réessayez dans un instant.
         </div>
       {:else if data}
         {#if unknownWords.length > 0}

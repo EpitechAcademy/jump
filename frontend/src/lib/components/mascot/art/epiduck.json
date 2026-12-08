@@ -1,0 +1,69 @@
+{
+  "width": 5392,
+  "height": 664,
+  "outline": 9,
+  "poses": {
+    "side": {
+      "y": 0,
+      "width": 337,
+      "height": 332,
+      "cells": {
+        "body": 0,
+        "eyes": 337,
+        "pupils": 674,
+        "lids": 1011,
+        "joy": 1348,
+        "hair.tuft": 1685,
+        "hair.crest": 2022,
+        "hair.fringe": 2359,
+        "hair.beanie": 2696,
+        "glasses.round": 3033,
+        "glasses.sun": 3370,
+        "glasses.geek": 3707,
+        "scarf.red": 4044,
+        "scarf.green": 4381,
+        "scarf.orange": 4718,
+        "scarf.pink": 5055
+      },
+      "eyes": {
+        "x": 256.9,
+        "y": 122.9
+      },
+      "pupilTravel": {
+        "x": 7.0,
+        "y": 8.0
+      }
+    },
+    "front": {
+      "y": 332,
+      "width": 218,
+      "height": 332,
+      "cells": {
+        "body": 0,
+        "eyes": 218,
+        "pupils": 436,
+        "lids": 654,
+        "joy": 872,
+        "hair.tuft": 1090,
+        "hair.crest": 1308,
+        "hair.fringe": 1526,
+        "hair.beanie": 1744,
+        "glasses.round": 1962,
+        "glasses.sun": 2180,
+        "glasses.geek": 2398,
+        "scarf.red": 2616,
+        "scarf.green": 2834,
+        "scarf.orange": 3052,
+        "scarf.pink": 3270
+      },
+      "eyes": {
+        "x": 109.0,
+        "y": 122.9
+      },
+      "pupilTravel": {
+        "x": 8.0,
+        "y": 7.5
+      }
+    }
+  }
+}

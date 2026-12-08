@@ -1,17 +1,18 @@
 import type { Prisma } from '@prisma/client';
-import { base } from '$app/paths';
-import { prisma } from '$lib/server/db';
+import { resolve } from '$app/paths';
+import { prisma } from '#lib/server/db.ts';
+import { shownEnrolmentWhere } from '#lib/domain/eventReadiness.ts';
 import type {
   FormSchema,
   Question,
   QuestionType,
   InputKind,
   IdentityField,
-} from '$lib/domain/feedbackForms/schema';
+} from '#lib/domain/feedbackForms/schema.ts';
 import {
   projectQuestionToSchema,
   buildPersonaIconUrl,
-} from '$lib/domain/feedbackForms/schema';
+} from '#lib/domain/feedbackForms/schema.ts';
 
 /** Who a projected form is rendered for; mirrors Feedback_SubmissionSource. */
 export type FormAudience = 'public' | 'authenticated';
@@ -67,31 +68,15 @@ export type EventFormRef = {
 };
 
 /**
- * The `findUnique` selector for the form an event uses: its explicit
- * `feedbackFormId`, or `null` when the event names no form. Returning null lets
- * the resolvers below short-circuit to "no form" without a query. Single-sourced
- * here so the graph and nudge resolvers can't drift on which form they pick.
- */
-function eventFormWhere(
-  event: EventFormRef,
-): Prisma.Feedback_FormWhereUniqueInput | null {
-  return event.feedbackFormId ? { id: event.feedbackFormId } : null;
-}
-
-/**
- * The feedback form an event uses (full question graph), or null if it resolves
- * to no form. Callers that only need scalar metadata should prefer a narrower
- * resolver (e.g. {@link resolveEventNudgeForm}) rather than load the graph.
+ * The feedback form an event uses (full question graph): its explicit
+ * `feedbackFormId`, or null, without a query, when the event names none.
  */
 function resolveEventForm(
   event: EventFormRef,
 ): Promise<FeedbackFormGraph | null> {
-  const where = eventFormWhere(event);
-  if (!where) return Promise.resolve(null);
-  return prisma.feedback_Form.findUnique({
-    where,
-    include: FORM_GRAPH_INCLUDE,
-  });
+  return event.feedbackFormId
+    ? getFormGraphById(event.feedbackFormId)
+    : Promise.resolve(null);
 }
 
 /**
@@ -112,43 +97,19 @@ export async function resolvePublishedEventForm(
     : null;
 }
 
-/** The scalar fields the dashboard feedback banner needs (no question graph). */
-const NUDGE_FORM_SELECT = {
-  id: true,
-  slug: true,
-  status: true,
-  allowsAuthenticatedAccess: true,
-  dashboardNudge: true,
-  personaIconKey: true,
-} satisfies Prisma.Feedback_FormSelect;
-
-export type EventNudgeForm = Prisma.Feedback_FormGetPayload<{
-  select: typeof NUDGE_FORM_SELECT;
-}>;
-
 /**
- * The dashboard-nudge form an event's talent still gets reminded about. Resolved
- * like {@link resolveEventForm} (the event's `feedbackFormId`) but selecting only
- * the banner's scalar fields, not the full question graph the talent home never
- * reads. Returns null unless the form is a *live nudge*: published,
- * talent-answerable, and with the dashboard nudge on, so the banner can never
- * 404 on click or nag for a form staff didn't relance.
+ * The enrolments through which a talent answers an event's feedback form, or is
+ * reminded to: shown in the dev space, on an event an admin activated (#516).
+ * One rule for the duck's invitation (`loadFeedbackInvitation`), the form's page
+ * and its submission, so he never leads to a page that refuses, nor the page to
+ * a POST that does.
+ * The bilan reads answers on the shown cohort only (`shownCohortOf`), so an
+ * answer through any other enrolment would be collected and never read.
  */
-export async function resolveEventNudgeForm(
-  event: EventFormRef,
-): Promise<EventNudgeForm | null> {
-  const where = eventFormWhere(event);
-  if (!where) return null;
-  const form = await prisma.feedback_Form.findUnique({
-    where,
-    select: NUDGE_FORM_SELECT,
-  });
-  return form &&
-    form.status === 'published' &&
-    form.allowsAuthenticatedAccess &&
-    form.dashboardNudge
-    ? form
-    : null;
+export function feedbackParticipationWhere(
+  talentId: string,
+): Prisma.ParticipationWhereInput {
+  return { talentId, ...shownEnrolmentWhere() };
 }
 
 function projectQuestion(q: GraphQuestion): Question {
@@ -199,6 +160,19 @@ export function toFormSchema(
 }
 
 /**
+ * Route path a talent opens to answer a form for an event: the authenticated
+ * bilan link. Single-sourced so the projected QR image and the shareable URL
+ * shown beside it always target the exact same route. Callers prepend `ORIGIN`
+ * for an absolute URL.
+ */
+export function feedbackFormPath(eventId: string, formSlug: string): string {
+  return resolve('/(talent)/feedback/[eventId]/[formId]', {
+    eventId,
+    formId: formSlug,
+  });
+}
+
+/**
  * Where an admin sees a form as its respondents meet it, drafts included: its
  * page in the admin space. Handed to the admin API's reads and writes as a
  * finished French sentence (`apercu`), the way a certificate's preview is
@@ -211,7 +185,7 @@ export function feedbackFormPreviewLink(form: {
   title: string;
   origin: string;
 }): { url: string; apercu: string } {
-  const url = `${form.origin}${base}/staff/admin/feedback-forms/${encodeURIComponent(form.formId)}`;
+  const url = `${form.origin}${resolve('/(staff)/staff/admin/feedback-forms/[id]', { id: encodeURIComponent(form.formId) })}`;
   return {
     url,
     apercu: `Aperçu de « ${form.title} » : ${url} (le formulaire tel qu'un talent ou un répondant public le voit, brouillon compris ; rien n'y est enregistré). Ouvrez ce lien pour le voir.`,

@@ -53,7 +53,7 @@ colors:
   # The status roles name an ink variant, so they invert with it, and the text
   # painted on a status fill inverts the other way. Both halves are declared so
   # the contrast test can hold the dark pair to the same floor as the light one.
-  darkDestructive: '#ff9878'
+  darkDestructive: '{colors.epiTogether}'
   darkSuccess: '#00ff97'
   darkWarning: '#ffd15c'
   darkStatusForeground: '{colors.epiDark}'
@@ -468,10 +468,13 @@ dark is arguably more Epitech than light. Five rules make it cheap:
    borders. Redefining `epiBlue` per theme puts a non-brand blue in the wordmark.
 3. **The ink variants invert on dark.** They exist only to survive a light
    background; on a dark surface the raw brand hues are the legible ones
-   (`epiTech` 13.7:1 on `darkCard`). So `epiTechInk` resolves to `epiTech` there,
-   and `epiTogetherInk` / `epiTomorrowInk` / the warning lift to `#ff9878` /
-   `#ff7ef6` / `#ffd15c`. A component therefore names the ink token once and is
-   correct in both themes.
+   (on `darkCard`: `epiTech` 13.7:1, `epiTogether` 6.0:1, `epiTomorrow` 5.9:1,
+   all past AA). So each ink resolves to its own raw hue there, the charte's
+   orange and magenta included, rather than to a lighter tint no charte has; only
+   the warning, which is Jump's and has no brand hue, lifts to `#ffd15c`. A
+   component therefore names the ink token once and is correct in both themes.
+   The swap also runs on a brand-blue `.on-dark` surface, where the raw orange
+   is 2.3:1: text on blue is white, never an ink.
 
    **Which is why an ink token is a text colour and never a fill.** The swap is
    what makes text legible; used as a background it inverts the meaning, and a
@@ -668,6 +671,27 @@ accents), and identity is not the same thing as a call to action: the action is
 `primary`. The single exception is `buttonNeon`, and it is one because its text is
 `epiBlue` rather than white.
 
+**Actions on a talent screen: one heavy, the rest light, two shapes in all.**
+The PO's rule (13/10/2026): only the most important action of a screen is
+heavy, and every secondary one looks the same, so it reads as clickable without
+competing. Concretely:
+
+- the screen's heavy action is `buttonNeon` in the hero, in the button's shape
+  (`sm` radius, which the talent skin resolves to 12px). Several subjects
+  offered at once each carry one, because none may outrank another;
+- any other action on the blue hero is `overlay`, in the same shape;
+- an action on a card (Mon parcours, the training, the news, the feedback
+  banner) is `CardAction`: the 2027 mockup's tinted pill, `primary` at 10% under
+  Plex semibold `primary` text and its arrow, fully rounded. The mockup draws
+  every card action this way, the tint says « clickable » better than bare
+  text, and a link or button grows an invisible hit area to the talent space's
+  44px target while the pill keeps the mockup's size. A count rides along as a
+  small badge inside the pill, and a state's colour goes on the state's words,
+  not on the action.
+
+A filled, outlined or bare-text action on a card is the drift this replaced:
+four cards had four shapes.
+
 **Segmented control** (`SegmentedFilter`). The 2027 mockup's: a `card` ground
 with a 1px `border`, 36px tall like a button so it sits level with a toolbar's
 fields, and the chosen segment an inverse fill (`foreground` ground, `background`
@@ -796,7 +820,7 @@ Short, direct, purposeful. The brand is flat and confident: it does not bounce.
 **How long.**
 
 - **Answering a gesture takes `base` at most:** a press, a tooltip, a menu, a popover, a select. Changing place takes `slow` at most: a dialog, a wizard step, a block entering a page. `duration-500` and `duration-700` used to be in the code and read as lag. A one-shot celebration is a different thing and states its own duration (the XP float runs 2.2s on purpose).
-- **Leaving is faster than arriving.** An exit takes `fast`: the person has already decided, and the interface should get out of the way. A wizard step leaves in 120ms, then the next one arrives in 200ms, so the whole change stays within the 320ms ceiling.
+- **Leaving is faster than arriving.** An exit takes `fast`: the person has already decided, and the interface should get out of the way. A wizard step leaves in 120ms, then the next one arrives in 200ms, so the whole change stays within the 320ms ceiling. The planning's week pages the same way (`stepIn` / `stepOut` with a `direction`), arriving from the side time moved to, and only its dates and slots slide: the hours follow the new week without moving, and the grid keeps its scroll.
 - **What opens from the keyboard does not animate.** A shortcut is used many times a day, and any entrance reads as lag between the keystroke and the answer: the admin ⌘K search opens at once (`instant` on `Dialog.Content`).
 - **A page does not make anyone wait for its content.** The first block enters with no delay. A list that enters together staggers 40ms per item and stops at 160ms, however long the list is: the interest chips once waited 50ms each, without a cap.
 
@@ -811,9 +835,135 @@ Short, direct, purposeful. The brand is flat and confident: it does not bounce.
 
 **Less motion, not none.** Every non-trivial animation respects `prefers-reduced-motion`, and respecting it means moving less, not freezing: what moves stops moving, and what fades keeps fading, because a dialog that appears softly is still easier to follow than one that snaps in. Spinners and progress keep turning, since they carry a state. Confetti, being pure movement with nothing to read in it, does not fire at all. Where each part lives:
 
-- **Svelte transitions** go through `$lib/motion` (`enter`, `stagger`, `stepIn`, `stepOut`, `fade`), which owns the durations and the reduced variant. `lint:design` refuses `svelte/transition` anywhere else.
+- **Svelte transitions** go through `#lib/motion` (`enter`, `stagger`, `stepIn`, `stepOut`, `fade`), which owns the durations and the reduced variant. `lint:design` refuses `svelte/transition` anywhere else.
+- **View transitions** go through `#lib/motion/viewTransition.ts`, which decides when a change earns one (a change of page crossfades, a filter or a sort does not), and `layout.css` times them; `lint:design` refuses `startViewTransition` anywhere else. A crossfade is a fade, so it stays under reduced motion.
 - **The `ui/` primitives and vaul** are covered by one block in `layout.css`, which zeroes their offsets and swaps vaul's slide for its fade.
 - **A loop** (`animate-ping`, `pulse`, `bounce`) carries `motion-safe:`, and a component's own keyframes sit behind a `prefers-reduced-motion` query.
+
+## Mascot
+
+EpiDuck, the talent space's duck (#539), is an illustration and not interface,
+which is the one reason he is allowed what the rest of this file refuses. His
+doctrine (when he speaks, what he says, where he lives) is
+[`.claude/rules/mascot.md`](.claude/rules/mascot.md); what concerns his look is
+here.
+
+**He is a cel-shaded toy with a sticker's outline.** He is modelled in Blender
+and rendered flat: three tones per material (shade, base, light) under one sun
+from the upper left, no shadow, no gradient, no texture, so at the header's
+44px he reads as a shape and his colours stay the brand's. The white outline
+goes round whatever he wears and scales with him. How he is rendered and
+stacked is [`mascot.md`](.claude/rules/mascot.md) § Drawing.
+
+**His colours are his own, written once.** `components/mascot/art/palette.json`
+is the only place they exist, read by the script that renders him and by the
+settings card's swatches, and no screen reads one as a role. Where the drawing
+meets the charte its base tone uses the charte's value: the body is `epiBlue`,
+the orange crest and scarf `epiTogether`, the pink scarf `epiTomorrow`. The
+beak's red, the wing's lighter blue, the green scarf, his inks and every shade
+and light tone are the character's own and are listed in the deviations below.
+They do not change with the theme: his white outline is what keeps him legible
+on a dark page, as a sticker would be.
+
+**He has the one licence to move that a control never has.** A character on the
+water moves all the time, and that is what makes him read as alive rather than
+as an icon:
+
+- he bobs (2.3 s, ease-in-out, forever) and swims at an unhurried 28 px/s
+  between pauses;
+- his dive and his way back up take 1.8 s each, the mockup's, overshooting on
+  the way up;
+- a tap squashes him (a scale, 320 ms) and a turn squeezes him flat and back
+  (2 × 110 ms); good news makes him hop, up and a squash on landing (420 ms in
+  the header, 480 ms on his stage), his eyes squeezed shut in joy for as long as
+  he says it. These are the only scales this file allows, they belong to the
+  character, and no control may borrow them: a button still presses 1px down.
+
+In the header none of it blocks anything: he never covers a control, and his
+bubble sits under him for five seconds and asks nothing. He stops swimming while he speaks,
+so the bubble stays where it was said. When the header has scrolled above the
+screen, his water is pinned to the screen for as long as he speaks, where the
+header draws it on a page not scrolled: it comes in over `base` from 12px
+above (a fade when less motion is asked), leaves over `fast`, and lets every
+click through but the one on him. Asleep, he is under the water and nothing
+marks the spot but the sleep button's « zz »: a talent who sends him to sleep
+asked for calm, and bubbles rising from an empty stretch of header read as
+coming from nowhere.
+
+**His stage is the one celebration** (#540). XP earned and a level reached are
+played in the middle of the screen with him drawn large, from an atlas rendered
+for that size (`epiduck-stage.webp`), never the header's scaled up. What is won
+comes first and his line after it: an amount pops and counts up (the XP
+float's 2.2 s) as he hops, and pours into the bar of the talent's level, named
+at both ends (0.4 s in, 0.8 s to fill); his line follows, 4 s in all. An amount
+that crosses into a level fills its bar to the end, and the new badge comes out
+of it with confetti and a second hop, then his one line, 5.6 s in all. The bar
+never appears without an amount filling it. A level with no amount to show is
+its badge alone. A badge the talent earned (#556) is a third scene, with
+nothing of the amount's in it, because a badge is an object and not a
+quantity. Each badge has its moment: its silhouette stands alone (0.4 s) and
+he looks up at it, his eyes open for once; its sticker is pressed onto it
+(0.32 s, `ease-emphatic`, from a little larger and never from below 0.9),
+catches the light (a brightness that settles, 0.48 s) and sends a white ring
+out from under it (0.56 s, from its own size, fading), as he hops and his joy
+comes back; then « Nouveau badge » and its name. Above the sticker an overline
+counts the talent's collection, « Mon Epidex 7 / 22 », and goes up by one as
+each sticker lands: the moment ends on where the badge went. Alone, his line
+follows, 5.1 s in all, 6.5 s where the scene offers the way to the collection:
+under his bubble, « Voir tous mes badges » in `overlay`, the action a dark
+surface takes, held as long as a bubble of his in the header (5 s). It is the
+one control the stage ever draws, and never on Mon parcours, where the
+collection already is. No bar and no confetti, which stay the signs of XP and
+of a level, so the two kinds of badge are never taken for each other. Several
+badges are one scene: the first four each have that moment in turn, held 1 s
+on their name, then all of them gather on one sheet, where those past the
+fourth land together, each sticker 0.12 s after the last (1.2 s at most) and
+smaller as they grow in number, so the sheet keeps to the room above him; the
+sheet counts them, and his one line is for the lot. A sticker stands on the
+dark by its own white outline, as he does. The stage is an `.on-dark` surface over `epiDark` at 90%, not the
+dialogs' `bg-black/50`: the talent pages are white cards, and a white card on a
+grey veil over them could not be told apart. Nothing on it sits on a card; the
+badge and the level's name stand on the dark, and his white outline and his
+bubble carry him. The amount and its bar, then the badge, share one room above him
+and his line has its room below him from the first beat, so nothing he stands
+in moves. One beat at a time, and a tap or Escape moves on: it is the only
+moment he covers the page, and it asks nothing. When it ends the stage fades
+away around him (320 ms) while he flies and shrinks back onto his spot in the
+header (650 ms), where his header self has waited still, so there is never two
+of him. It is rare on purpose: XP, a level and a badge.
+
+**His invitation is the one thing he asks** (#566): an event's feedback. He
+flies from the header to the bottom right of the screen (the stage's flight
+back, 650 ms, reversed), 96px tall, and his bubble opens above him once he has
+landed: the event's name in an overline, his line, then « Donner mon avis » in
+`default` and « Plus tard » in `ghost`. 336px wide, the screen's width less its
+margins on a phone. No veil, and only the bubble takes clicks: the page stays
+live under it, and it waits for an answer rather than timing out. There he bobs
+and blinks as in the header. Put off, he flies back, and a 24px « … » bubble
+over his back keeps the question at hand on every page, hidden while he speaks:
+a sign and not a button, since the whole of him is the target.
+Asleep or asked for less motion, he fades in and out instead of flying. After a
+celebration he swims in the header for 4 s before he flies down.
+
+**His bubble is a speech bubble** (`MascotBubble`): the card's surface with a
+2px `primary` outline and a tail pointing at him, his words in the mono face,
+bold, in `primary`. One shape wherever he speaks, so the words read as his and
+never as the page's. Where he is drawn in a page (the welcome screen, a
+check-in), he and his bubble are rendered with the page and enter by CSS from
+the first paint, the bubble after his entrance: they hold their room from the
+start, and the page under them never moves.
+
+**Less motion, still a duck.** Asked for less motion, he sits still where he
+was, does not bob, hop, squash or follow the pointer, and his dives are 200 ms
+fades. His joy stays in his eyes. His bubble fades in like any other entrance;
+on his stage there is no confetti, no count-up, no sticker landing, light or
+ring, no look up and no flight back, and what appears fades.
+
+**Where he is drawn**: the talent header, his stage, his invitation, the
+welcome screen (where he comes out of the water to introduce himself) and a
+successful check-in, the talent's « Mon EpiDuck » card, and the avatar of a questionnaire that names no
+persona of its own. Never in the staff or parent spaces, whose headers do not
+carry him.
 
 ## Accessibility
 
@@ -843,6 +993,7 @@ oversight, and nothing here should be "fixed" back.
 | 12px and 16px radii in talent and parent | 0 to 4px, square | Soft corners on those two spaces only | The audience is 15-year-olds and their parents, on a phone, in a moment that should feel welcoming rather than administrative. Staff spaces stay square, so the brand's rigidity is still visible where the volume of the product lives. |
 | Emoji in talent copy | No emoji | Allowed in talent copy only | The charte's substitutes are typographic and read as technical. A reward toast for a 15-year-old is the one place a `🎉` outperforms a `_`. |
 | Anton for numbers, conditionally | Anton for all display | Anton only for figures that do not tick | Measured: Anton has no tabular figures, so a countdown drifts 20px per tick. |
+| EpiDuck's own colours | Four accents and their tints | The mascot's beak is red (`#E52521`), his wing a lighter blue, one scarf green, his eyes and glasses near-black inks, and a shade and a light tone for each, all in `art/palette.json` | He is an illustration drawn before this file knew him, and a duck with an orange beak stops being the one the PO chose. No screen reads these values as roles, so they add no hue to the interface. |
 | Magenta as the admin signature | Magenta is the vision accent, used sparingly | Admin page titles, active nav and tile accents are magenta | Two staff spaces sit one click apart and are easy to confuse. A per-space accent is the cheapest orientation cue there is, and it uses the palette rather than adding to it. |
 
 ### Rejected

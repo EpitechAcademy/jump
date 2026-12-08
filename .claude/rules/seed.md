@@ -46,6 +46,19 @@ Nine rules, and each is enforced rather than hoped for:
   is printed on every run as a number that only goes down. Moving a line between
   the two is possible and meant to be; doing it by accident is not.
 
+  **And a state the domain derives needs a row too, which no schema check can
+  see.** The Jump level is computed from `Talent.xp` and stored nowhere. #446
+  brought five levels, the seed reached two (production's maximum is 9 190 XP,
+  so no realistic volume reaches Hacker), and every check stayed green while
+  three levels and « Niveau maximum atteint » existed in no generated dataset.
+  The pull request's « Development data » box was ticked with « the unit tests
+  cover it », which confuses a computation being right with a state existing to
+  be looked at. `assert/derivedStates.ts` declares each derived vocabulary by
+  hand, its values and bounds imported from the domain, and the `niveaux`
+  scenario places one talent per level. The tell that one is missing is a
+  database edited by hand to see a screen: #446 and #444 were both validated
+  that way, and each edit was a scenario nobody wrote.
+
   A rare state is **placed, never drawn.** A few per cent of the `ci` profile's
   couple of dozen dossiers rounds to none, so a failure rate makes coverage depend
   on the profile rather than on the generator. The PDF renders that fail and the
@@ -144,11 +157,15 @@ Nine rules, and each is enforced rather than hoped for:
   Salesforce mirror was listed as a partial-mirror case the sync refuses to
   create.
 
-- **The domain is imported, never restated.** `src/lib/domain` is alias-free, so
-  a plain `bun` script reaches it by relative path. The services are not: they
-  reach `$lib/server/db` and do not resolve outside Vite, so the generator writes
-  rows and `--check` runs the domain's own functions over the result. The
-  generator constructs, the domain verifies.
+- **The domain is imported, never restated.** `src/lib/domain` imports no
+  SvelteKit module, so a plain `bun` script reaches it. The services are not
+  run: many of them reach SvelteKit's `$app/*` modules, which resolve only under
+  Vite, so the generator writes rows and `--check` runs the domain's own
+  functions over the result. The
+  generator constructs, the domain verifies. One writer is run, because it IS
+  the rule: the badge awards (`awardDueBadges`), which take their client as a
+  parameter and import nothing from SvelteKit, so a seeded award is one the
+  application wrote rather than a second statement of every counter.
 - **The measured shape of production lives in `frontend/scripts/seed/PROFILE.md`**
   and is not re-measured. It was taken once, in aggregates, with no row ever read;
   a figure that is missing from it gets asked for rather than looked up in

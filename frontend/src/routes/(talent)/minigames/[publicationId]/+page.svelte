@@ -5,13 +5,13 @@
   import { resolve } from '$app/paths';
   import { onMount, untrack } from 'svelte';
   import { mode } from 'mode-watcher';
-  import { Button } from '$lib/components/ui/button';
-  import { triggerConfetti, triggerSideCannons } from '$lib/actions/confetti';
-  import { minigameRewardToast } from '$lib/components/talent/rewardToast';
-  import { MINIGAME_XP_REWARD } from '$lib/domain/xp';
-  import TalentPageHeader from '$lib/components/talent/TalentPageHeader.svelte';
-  import TalentFooter from '$lib/components/talent/TalentFooter.svelte';
-  import XpFloat from '$lib/components/talent/XpFloat.svelte';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { triggerSideCannons } from '#lib/actions/confetti.ts';
+  import { MINIGAME_XP_REWARD } from '#lib/domain/xp.ts';
+  import { stageCelebrations, xpGains } from '#lib/domain/celebrations.ts';
+  import TalentPageHeader from '#lib/components/talent/TalentPageHeader.svelte';
+  import TalentFooter from '#lib/components/talent/TalentFooter.svelte';
+  import MascotStage from '#lib/components/mascot/MascotStage.svelte';
   import Home from '@lucide/svelte/icons/home';
   import Loader2 from '@lucide/svelte/icons/loader-circle';
 
@@ -68,9 +68,8 @@
     frameHeight = Math.min(desired, cap);
   }
   let playForm = $state<HTMLFormElement>();
-  let ackForm = $state<HTMLFormElement>();
+  let stage = $state<MascotStage>();
   let celebrated = $state(false);
-  let showXpFloat = $state(false);
   let failed = $state(false);
 
   // Mirror Jump's live theme into the running game without reloading it. Wait
@@ -86,37 +85,44 @@
     );
   });
 
-  // Fire the XP-gain celebration when the game reports a valid finish, rather
-  // than waiting for the next dashboard visit. The server-to-server callback has
-  // already granted the XP by the time this message arrives; the acknowledge
-  // form stamps xpSeenAt so the dashboard won't replay the float.
+  // Celebrate the win when the game reports a valid finish, rather than
+  // waiting for the next dashboard visit. The server-to-server callback has
+  // already granted the XP by the time this message arrives; the stage marks
+  // it played first, so the dashboard won't replay it.
   //
   // The beats are layered across both frames (game juice): the in-game result
-  // card assembles + counts up first (inside the iframe), THEN, after a short
-  // lead-in, Jump's reward layers on top: XP float pops with a confetti burst,
-  // side-cannon streams follow, and the recap toast slides in last so it reads
-  // as a reward, not a notification.
+  // card assembles and counts up first (inside the iframe), THEN, after a short
+  // lead-in, the duck brings Jump's reward on top, and side-cannon streams
+  // follow.
   const celebrationTimers: ReturnType<typeof setTimeout>[] = [];
   const LEAD_IN = 950; // let the in-game card have its solo moment first
+  /**
+   * The win, staged as the dashboard would have (`stageCelebrations`): the
+   * reward fills the level bar from the total this page was loaded with, and
+   * reveals the level it reaches, marked played with the rest.
+   */
+  function celebrateWin() {
+    if (!data.talent) return;
+    const items = stageCelebrations(
+      [xpGains.daily(data.publication.id, MINIGAME_XP_REWARD)],
+      {
+        xp: data.talent.xp + MINIGAME_XP_REWARD,
+        levelCelebratedXp: data.talent.levelCelebratedXp,
+      },
+    );
+    stage?.play(items);
+  }
+
   function celebrate() {
     if (celebrated) return;
     celebrated = true;
-    ackForm?.requestSubmit();
-
     celebrationTimers.push(
       setTimeout(() => {
-        triggerConfetti();
-        showXpFloat = true;
+        celebrateWin();
       }, LEAD_IN),
     );
     celebrationTimers.push(
-      setTimeout(() => triggerSideCannons(), LEAD_IN + 850),
-    );
-    celebrationTimers.push(
-      setTimeout(() => minigameRewardToast(MINIGAME_XP_REWARD), LEAD_IN + 1400),
-    );
-    celebrationTimers.push(
-      setTimeout(() => (showXpFloat = false), LEAD_IN + 2600),
+      setTimeout(() => triggerSideCannons(), LEAD_IN + 1150),
     );
   }
 
@@ -128,9 +134,9 @@
       if (!iframeEl || e.source !== iframeEl.contentWindow) return;
       const msg = e.data;
       if (msg?.type === 'jumpgames:exit') {
-        goto(resolve('/'));
+        goto(resolve(''));
       } else if (msg?.type === 'jumpgames:leaderboard') {
-        goto(resolve(`/minigames/${data.publication.id}/leaderboard`));
+        goto(resolve(`minigames/${data.publication.id}/leaderboard`));
       } else if (msg?.type === 'jumpgames:resize') {
         if (typeof msg.height === 'number' && msg.height > 0) {
           contentHeight = Math.ceil(msg.height);
@@ -155,9 +161,8 @@
   });
 </script>
 
-{#if showXpFloat}
-  <XpFloat amount={MINIGAME_XP_REWARD} label="Défi relevé !" />
-{/if}
+<!-- The win, celebrated by the duck the moment the game reports it. -->
+<MascotStage bind:this={stage} preload />
 
 <!-- Hidden: mints the attempt on mount (`?/play`); its returned token mounts the
      iframe. A failure redirects (already played → leaderboard) or sets `failed`. -->
@@ -170,16 +175,6 @@
       if (result.type === 'failure' || result.type === 'error') failed = true;
       await update();
     }}
-  class="hidden"
-></form>
-
-<!-- One-shot: stamps xpSeenAt so the dashboard doesn't replay the celebration
-     the talent has already seen here. -->
-<form
-  bind:this={ackForm}
-  method="POST"
-  action="?/acknowledgeMinigameReward"
-  use:enhance={() => () => {}}
   class="hidden"
 ></form>
 
@@ -221,7 +216,7 @@
           <p class="text-sm text-muted-foreground">
             Impossible de lancer l'entraînement pour le moment.
           </p>
-          <Button href={resolve('/')} variant="outline">
+          <Button href={resolve('')} variant="outline">
             <Home class="mr-2 h-4 w-4" /> Retour à l'accueil
           </Button>
         {:else}

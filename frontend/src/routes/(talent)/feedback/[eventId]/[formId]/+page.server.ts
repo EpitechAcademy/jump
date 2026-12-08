@@ -1,7 +1,12 @@
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
-import { prisma } from '$lib/server/db';
-import { getFormGraphBySlug, toFormSchema } from '$lib/server/feedbackForms';
+import { prisma } from '#lib/server/db.ts';
+import { eventPublicName, UNNAMED_EVENT_NAME } from '#lib/domain/event.ts';
+import {
+  feedbackParticipationWhere,
+  getFormGraphBySlug,
+  toFormSchema,
+} from '#lib/server/feedbackForms.ts';
 
 export const load: PageServerLoad = async ({ locals, params }) => {
   if (!locals.talent) {
@@ -17,16 +22,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
     throw error(404, 'Formulaire introuvable');
   }
 
-  const event = await prisma.event.findUnique({
-    where: { id: params.eventId },
-  });
-  if (!event) {
-    throw error(404, 'Événement introuvable');
-  }
-
   const participation = await prisma.participation.findFirst({
-    where: { eventId: params.eventId, talentId: locals.talent.id },
-    select: { id: true },
+    where: {
+      eventId: params.eventId,
+      ...feedbackParticipationWhere(locals.talent.id),
+    },
+    select: { event: { select: { publicName: true } } },
   });
   if (!participation) {
     throw error(404, 'Participation introuvable');
@@ -59,6 +60,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
       campus: locals.talentCampusName ?? undefined,
     },
     eventId: params.eventId,
+    // What the duck names when he thanks the talent for answering (#540).
+    eventName: eventPublicName(participation.event) ?? UNNAMED_EVENT_NAME,
     formId: params.formId,
   };
 };

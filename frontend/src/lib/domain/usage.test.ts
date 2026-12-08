@@ -105,10 +105,11 @@ describe('the usage catalogue', () => {
       'utf-8',
     );
     expect(charte).toContain('{{usageRetentionMonths}}');
-    // And the talent settings page states the same delay. It used to state it
-    // as a literal, which is the drift the constant exists to prevent.
+    // And the talent settings' privacy section states the same delay. It used
+    // to state it as a literal, which is the drift the constant exists to
+    // prevent.
     const settings = readFileSync(
-      'src/routes/(talent)/settings/+page.svelte',
+      'src/lib/components/talent/settings/PrivacySection.svelte',
       'utf-8',
     );
     expect(settings).toContain('USAGE_RAW_RETENTION_MONTHS');
@@ -214,15 +215,18 @@ describe('the catalogue and the code cannot drift', () => {
    */
   it('never reaches the recorder from client code', () => {
     // `src/hooks.server.ts` is server code by SvelteKit's own convention even
-    // though it sits outside `$lib/server`, and it is where visits and
-    // connections are counted. Everything else outside `$lib/server` and `src/routes` ships
-    // to a browser.
+    // though it sits outside `#lib/server`, and it is where visits and
+    // connections are counted. Everything else outside `#lib/server` and `src/routes` ships
+    // to a browser, except a remote-function module (`*.remote.ts`), which runs
+    // on the server and reaches the browser only as a stub that calls it.
     const serverOnly = new Set(['src/hooks.server.ts']);
+    const remoteModule = /[/.]remote\.[^/]+$/;
     const offenders = sourceFiles
       .filter(
         (f) => !f.startsWith('src/lib/server/') && !f.endsWith('.test.ts'),
       )
       .filter((f) => !f.includes('/routes/') && !serverOnly.has(f))
+      .filter((f) => !remoteModule.test(f))
       .filter((f) => readFileSync(f, 'utf-8').includes('usage/record'));
     expect(offenders).toEqual([]);
   });

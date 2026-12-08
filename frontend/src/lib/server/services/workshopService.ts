@@ -16,28 +16,34 @@
  * entry did not would be a hidden activity one hand-made POST away.
  */
 
-import { prisma } from '$lib/server/db';
+import { prisma } from '#lib/server/db.ts';
 import type { Prisma } from '@prisma/client';
 import {
+  isOfferedNow,
   selectWorkshopOfferings,
   workshopCoverUrl,
+  type CampusClockReading,
   workshopGrantSourceId,
   type TalentWorkshops,
   type WorkshopActivity,
   type WorkshopCoverKind,
-} from '$lib/domain/workshops';
+} from '#lib/domain/workshops.ts';
 import {
   getEventStatus,
   getLifecycleBounds,
   type LifecycleBounds,
-} from '$lib/domain/eventLifecycle';
-import { eventDisplayName } from '$lib/domain/event';
-import { formatDateFr } from '$lib/utils';
+} from '#lib/domain/eventLifecycle.ts';
+import { eventDisplayName } from '#lib/domain/event.ts';
+import { shownEventWhere } from '#lib/domain/eventReadiness.ts';
+import { dbDateToKey } from '#lib/domain/eventPresence.ts';
+import { clockAt, toDateKey } from '#lib/domain/planningTime.ts';
+import { formatDateFr } from '#lib/utils.ts';
 import {
   workshopSessionLabel,
   type WorkshopSession,
-} from '$lib/server/workshops/ticket';
+} from '#lib/server/workshops/ticket.ts';
 import { grantXp } from './xpService';
+import { awardDueBadges } from './badgeAwards';
 
 export type WorkshopEntry = {
   activityId: string;
@@ -56,7 +62,15 @@ export type WorkshopEntry = {
  * `selectWorkshopOfferings` resolves it to.
  *
  * Each event's status is read on its OWN campus clock, so "today" for a Réunion
- * event is Réunion's today, whatever the browser says.
+ * event is Réunion's today, whatever the browser says, and so is the moment an
+ * activity is offered at (`isOfferedNow`). An activity is offered NOW only
+ * through an enrolment the dev space shows (`shownInDevSpace`), the rule that
+ * says who is at an event (#491): a withdrawn talent is not offered the day's
+ * subjects. The list itself still reads every enrolment, so what a talent
+ * started stays theirs to carry on, but only on events an admin activated
+ * (`shownEventWhere`, #516): a talent is shown no other event, so an activity
+ * offered through one waits for its activation, and leaves with a
+ * deactivation, the XP it earned staying in the ledger.
  */
 async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
   const activityWhere: Prisma.Workshop_ActivityWhereInput = {
@@ -68,11 +82,15 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
     prisma.participation.findMany({
       where: {
         talentId,
-        event: { workshops: { some: { activity: activityWhere } } },
+        event: {
+          ...shownEventWhere,
+          workshops: { some: { activity: activityWhere } },
+        },
       },
       select: {
         eventId: true,
         campusId: true,
+        shownInDevSpace: true,
         event: {
           select: {
             date: true,
@@ -83,6 +101,8 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
               select: {
                 position: true,
                 labelOverride: true,
+                day: true,
+                slot: true,
                 activity: {
                   select: {
                     id: true,
@@ -114,16 +134,38 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
     return bounds;
   };
 
+  const clockByTimezone = new Map<string, CampusClockReading>();
+  const clockFor = (timezone: string) => {
+    let clock = clockByTimezone.get(timezone);
+    if (!clock) {
+      const { hour, minute } = clockAt(now, timezone);
+      clock = { today: toDateKey(now, timezone), minutes: hour * 60 + minute };
+      clockByTimezone.set(timezone, clock);
+    }
+    return clock;
+  };
+
   return selectWorkshopOfferings(
     enrolments.flatMap((enrolment) => {
       const { event } = enrolment;
-      const status = getEventStatus(event, boundsFor(event.campus.timezone));
+      const timezone = event.campus.timezone;
+      const status = getEventStatus(event, boundsFor(timezone));
       return event.workshops.map((link) => ({
         activityId: link.activity.id,
         eventDate: event.date,
         position: link.position,
         status,
+        offeredNow:
+          enrolment.shownInDevSpace &&
+          isOfferedNow(
+            {
+              day: link.day === null ? null : dbDateToKey(link.day),
+              slot: link.slot,
+            },
+            clockFor(timezone),
+          ),
         eventId: enrolment.eventId,
+        slot: link.slot,
         campusId: enrolment.campusId,
         labelOverride: link.labelOverride,
         activity: link.activity,
@@ -183,6 +225,8 @@ export async function listTalentWorkshops(
     };
     return {
       slug: o.activity.slug,
+      eventId: o.eventId,
+      slot: o.slot,
       label: o.labelOverride ?? o.activity.label,
       solvedSteps: entry?.solvedSteps ?? 0,
       totalSteps: entry?.totalSteps ?? 0,
@@ -366,6 +410,13 @@ export async function applyWorkshopProgress(
         solvedSteps: payload.solvedSteps,
         totalSteps: payload.totalSteps,
       },
+    });
+
+    // A badge this step earns arrives with it (#448).
+    await awardDueBadges(tx, {
+      now: new Date(),
+      talentIds: [payload.talentId],
+      counters: ['xp', 'finishedActivities'],
     });
   });
 }

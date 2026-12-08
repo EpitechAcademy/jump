@@ -23,8 +23,10 @@
  * the wizard's resume logic is made of and the ones nobody can otherwise reach.
  */
 
+import { parseDate } from '@internationalized/date';
 import type { ImageRightsDecision, Prisma } from '@prisma/client';
 import {
+  ONBOARDING_LADDER,
   ONBOARDING_PROJECTED_FIELDS,
   ONBOARDING_STEP_ORDER,
   type OnboardingStep,
@@ -59,19 +61,17 @@ const PARENT_SIGNATURE_DELAY = 8;
 const IMAGE_RIGHTS_DELAY = 9;
 export const DOSSIER_SPAN_DAYS = IMAGE_RIGHTS_DELAY;
 
-const STEP_TIMESTAMPS: Record<OnboardingStep, readonly string[]> = {
-  identity: ['infoValidatedAt'],
-  school: ['highSchoolValidatedAt'],
-  parents: ['parentsValidatedAt'],
-  interests: [
-    'techInterestsValidatedAt',
-    'generalInterestsValidatedAt',
-    'interestsRecapSeenAt',
-  ],
-  equipment: ['equipmentValidatedAt'],
-  processing: ['processingCompletedAt'],
-  rules: ['rulesSignedAt'],
-};
+/**
+ * The columns a step writes: its gates (`ONBOARDING_LADDER`), plus the
+ * interests recap the wizard stamps once the interests are validated, which is
+ * no gate but is the same step's write.
+ */
+function stepTimestamps(step: OnboardingStep): readonly string[] {
+  const rung = ONBOARDING_LADDER.find((r) => r.step === step)!;
+  return step === 'interests'
+    ? [...rung.gates, 'interestsRecapSeenAt']
+    : rung.gates;
+}
 
 export function addDossier(
   world: World,
@@ -121,7 +121,7 @@ export function addDossier(
       : ONBOARDING_STEP_ORDER.indexOf(opts.stopAt);
   const reached = ONBOARDING_STEP_ORDER.slice(0, stopIndex);
   for (const [offset, step] of reached.entries()) {
-    for (const column of STEP_TIMESTAMPS[step]) {
+    for (const column of stepTimestamps(step)) {
       (dossier as Record<string, unknown>)[column] = clock.days(
         filedOffset + offset,
       );
@@ -179,7 +179,7 @@ export function addDossier(
       );
       dossier.parentRulesSignerPrenom = 'Responsable';
       dossier.parentRulesSignerNom = opts.talent.nom;
-      dossier.parentRulesRelationship = 'Parent';
+      dossier.parentRulesRelationship = world.guardianRelationship(opts.talent);
       dossier.parentRulesSignedCity = 'Paris';
     }
   }
@@ -206,7 +206,7 @@ export function addDossier(
     dossier.imageRightsDecidedAt = decidedAt;
     dossier.imageRightsSignerPrenom = 'Responsable';
     dossier.imageRightsSignerNom = opts.talent.nom;
-    dossier.imageRightsRelationship = 'Parent';
+    dossier.imageRightsRelationship = world.guardianRelationship(opts.talent);
     dossier.imageRightsSignedCity = 'Paris';
     dossier.imageRightsVersion = imageRightsVersion;
     dossier.imageRightsFilePath = renderedImageRightsPath;
@@ -302,9 +302,23 @@ export function addDossier(
       [...world.campuses.values()].find((c) => c.id === opts.talent.campusId)
         ?.timezone ?? 'Europe/Paris';
     const daysSinceFirstLogin = lastActiveOffset - firstLoginOffset + 1;
-    row.streakLastDay = dateKeyToDbDate(toDateKey(lastActiveAt, timezone));
-    row.streakDays = world.ctx.rng
+    const lastDay = toDateKey(lastActiveAt, timezone);
+    const streakDays = world.ctx.rng
       .fork(`signInStreak:${opts.talent.id}`)
       .int(1, Math.min(12, daysSinceFirstLogin));
+    row.streakLastDay = dateKeyToDbDate(lastDay);
+    row.streakDays = streakDays;
+    // The visit day before the last one, as the streak write keeps it: the
+    // day before in a run, otherwise the first login, the one other visit
+    // this talent is known to have made. A run of one that started on the
+    // first login has none.
+    const firstDay = toDateKey(clock.days(firstLoginOffset), timezone);
+    const previousDay =
+      streakDays > 1
+        ? parseDate(lastDay).subtract({ days: 1 }).toString()
+        : firstDay < lastDay
+          ? firstDay
+          : null;
+    row.streakPreviousDay = previousDay ? dateKeyToDbDate(previousDay) : null;
   }
 }

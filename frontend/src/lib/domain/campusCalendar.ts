@@ -7,7 +7,7 @@ import {
 import { inkOn, type FillInk } from '../design/color';
 import type { EventCategoryTag } from './eventCategory';
 import type { EventLifecycleStatus } from './eventLifecycle';
-import { toDateKey, type DateKey } from './planningTime';
+import { daysBetween, toDateKey, type DateKey } from './planningTime';
 import { MOIS_FR } from './schoolYear';
 import { knowsSchoolHolidays, offDays, type OffDay } from './schoolHolidays';
 
@@ -150,9 +150,6 @@ const JOURS_COURTS = [
 /** Monday 0 ... Sunday 6, whatever the runtime's locale. */
 const weekdayOf = (date: CalendarDate) => getDayOfWeek(date, 'fr-FR');
 
-const daysBetween = (from: DateKey, to: DateKey) =>
-  parseDate(to).compare(parseDate(from));
-
 function daysLabel(first: DateKey, last: DateKey): string {
   const a = parseDate(first);
   const b = parseDate(last);
@@ -251,6 +248,16 @@ export function calendarYearOf(day: DateKey): string {
   const { year, month } = parseDate(day);
   const startYear = month >= GRID_FIRST_MONTH ? year : year - 1;
   return `${startYear}-${startYear + 1}`;
+}
+
+/**
+ * The year whose calendar lists an event: the one holding its first day on the
+ * campus clock, as `buildCampusCalendar` lists it. Not the event's
+ * `schoolYearOf` label, which names the next year for an event starting on
+ * 31 July.
+ */
+export function calendarYearOfEvent(date: Date, timezone: string): string {
+  return calendarYearOf(eventDayKeys(date, null, timezone).first);
 }
 
 /**

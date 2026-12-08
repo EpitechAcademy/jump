@@ -1,4 +1,12 @@
+import type { Prisma } from '@prisma/client';
 import type { EventLifecycleStatus } from './eventLifecycle';
+import {
+  eventCalendarDays,
+  halfDayAt,
+  type DateKey,
+  type PresenceSlot,
+} from './eventPresence';
+import { toDateKey } from './planningTime';
 import type { ShownPicture } from './pictures';
 
 /**
@@ -47,7 +55,7 @@ export function workshopSlugFromSourceId(
  * those bytes only: a later write that restates the same address keeps it, and
  * one that gives another address mints a new key. That is what lets the proxy
  * cache a picture forever, and what lets each key have exactly one party that
- * may delete it (`images/remote.ts`, `replacePictures`).
+ * may delete it (`images/copy.ts`, `replacePictures`).
  */
 export type WorkshopCoverKind = 'media' | 'poster' | 'mascot';
 
@@ -107,8 +115,88 @@ export function supervisorJoinUrl(baseUrl: string): string {
 export const SUPERVISOR_CODE_MAX = 128;
 
 /**
+ * When an event offers one of its activities: the whole event (no day), one of
+ * its campus days, or one half-day of that day. A stage de seconde gives some
+ * mornings three subjects to choose from and the afternoon another one, which
+ * is why a moment is finer than the event (#501).
+ */
+export type EventWorkshopMoment = {
+  day: DateKey | null;
+  slot: PresenceSlot | null;
+};
+
+/**
+ * The moments an event has to offer an activity at, on its campus clock: every
+ * day it spans, weekends included (a camp running over a Saturday offers
+ * subjects on it, though émargement leaves it out), and its first day when it
+ * only starts in the afternoon, which has no morning (its arrival time, read
+ * as émargement reads it).
+ */
+export type EventMoments = {
+  days: DateKey[];
+  afternoonOnly: DateKey | null;
+};
+
+export function eventMoments(
+  event: { date: Date; endDate: Date | null; startMinutes: number | null },
+  timezone: string,
+): EventMoments {
+  return {
+    days: eventCalendarDays(event, timezone),
+    afternoonOnly:
+      event.startMinutes !== null &&
+      halfDayAt(event.startMinutes) === 'afternoon'
+        ? toDateKey(event.date, timezone)
+        : null,
+  };
+}
+
+/**
+ * Why an activity's moment falls on no moment of its event: a day the event
+ * does not span, or the morning of a first day it only starts in the
+ * afternoon. Null when it falls on one, which a moment with no day always
+ * does. Shared by the write that refuses such a moment and by the read that
+ * shows one stranded since (Salesforce moved the event's days, or its arrival
+ * time moved), which `isOfferedNow` would never offer.
+ */
+export function momentOutsideEvent(
+  moment: EventWorkshopMoment,
+  event: EventMoments,
+): 'day' | 'morning' | null {
+  if (moment.day === null) return null;
+  if (!event.days.includes(moment.day)) return 'day';
+  if (moment.slot === 'morning' && moment.day === event.afternoonOnly)
+    return 'morning';
+  return null;
+}
+
+/** The campus wall clock a moment is read against. */
+export type CampusClockReading = {
+  /** The campus calendar day. */
+  today: DateKey;
+  /** Minutes since the campus's local midnight. */
+  minutes: number;
+};
+
+/**
+ * Whether an activity of a RUNNING event is offered at this moment of the
+ * campus clock: always without a day, on its day only with one, and on that
+ * day's half of it with a half-day (the afternoon starts at
+ * `AFTERNOON_START_MINUTES`, as for émargement). Whether the event is running
+ * is the caller's question, read on the same campus clock.
+ */
+export function isOfferedNow(
+  moment: EventWorkshopMoment,
+  clock: CampusClockReading,
+): boolean {
+  if (moment.day === null) return true;
+  if (moment.day !== clock.today) return false;
+  return moment.slot === null || moment.slot === halfDayAt(clock.minutes);
+}
+
+/**
  * Which activities a talent is offered, through which enrolment, and which of
- * them are today's.
+ * them are offered right now.
  *
  * An activity is offered once the event offering it has STARTED (its first
  * campus day), and from then on for good: a Coding Club is designed never to
@@ -118,13 +206,19 @@ export const SUPERVISOR_CODE_MAX = 128;
  * it: what they started stays theirs, even when the only enrolment still
  * offering it is for an event to come.
  *
+ * `today` is narrower than "the event is running": the row must also be
+ * offered now (`offeredNow`, which the caller reads off the activity's moment
+ * and the enrolment, see `isOfferedNow`). An activity of a running event
+ * offered at another moment stays in the list, enterable, and is simply not
+ * the one the hero puts forward.
+ *
  * An activity offered by several of a talent's enrolments resolves to ONE
  * offering: the event running today when there is one (that is the one the
- * day's hero is about), otherwise the most recent that has started, and only
- * failing both a future one the talent is already walking it through. The chosen
- * enrolment is what a first entry pins its event and campus on, so two events of
- * the same day and phase are told apart by id rather than left to whatever
- * order the rows arrived in.
+ * day's hero is about, and among those the one offering it now), otherwise the
+ * most recent that has started, and only failing both a future one the talent
+ * is already walking it through. The chosen enrolment is what a first entry
+ * pins its event and campus on, so two events of the same day and phase are
+ * told apart by id rather than left to whatever order the rows arrived in.
  *
  * Ordered newest event first, then by the event's own order, which is the order
  * a talent reads them in. Two events of the same day are kept apart, by id, so
@@ -139,6 +233,7 @@ export function selectWorkshopOfferings<
     eventDate: Date;
     position: number;
     status: EventLifecycleStatus;
+    offeredNow: boolean;
   },
 >(
   rows: readonly T[],
@@ -152,7 +247,10 @@ export function selectWorkshopOfferings<
     if (!current || outranks(row, current)) chosen.set(row.activityId, row);
   }
   return [...chosen.values()]
-    .map((row) => ({ ...row, today: row.status === 'ongoing' }))
+    .map((row) => ({
+      ...row,
+      today: row.status === 'ongoing' && row.offeredNow,
+    }))
     .sort(
       (a, b) =>
         b.eventDate.getTime() - a.eventDate.getTime() ||
@@ -176,11 +274,13 @@ type Ranked = {
   eventId: string;
   eventDate: Date;
   status: EventLifecycleStatus;
+  offeredNow: boolean;
 };
 
 function outranks(a: Ranked, b: Ranked): boolean {
   const byPhase = PHASE_RANK[a.status] - PHASE_RANK[b.status];
   if (byPhase !== 0) return byPhase > 0;
+  if (a.offeredNow !== b.offeredNow) return a.offeredNow;
   const byDate = a.eventDate.getTime() - b.eventDate.getTime();
   if (byDate !== 0) return byDate > 0;
   return a.eventId < b.eventId;
@@ -194,6 +294,16 @@ export type WorkshopCoverImage = ShownPicture;
 
 export type WorkshopActivity = {
   slug: string;
+  /**
+   * The event it is offered through (`selectWorkshopOfferings`), so the hero
+   * can show an event's subjects of the moment under that event's name.
+   */
+  eventId: string;
+  /**
+   * The half-day that event offers it on, null for a whole day or the whole
+   * event: the hero says « ce matin » to a choice made for the morning.
+   */
+  slot: PresenceSlot | null;
   /** What the talent reads: the event's own wording when it set one. */
   label: string;
   solvedSteps: number;
@@ -224,24 +334,34 @@ export function isActivityFinished(
 }
 
 /**
- * The activities a talent still has to walk, as « Mon parcours » lists them:
- * the unfinished ones, those already entered first (the most recently entered
- * leading, since that is the one they are most likely to pick up again), then
- * those never opened, in the order they were given.
+ * {@link isActivityFinished} as a `Workshop_Participation` where, for a query
+ * that counts finished activities (a badge rule, #448). A where cannot compare
+ * two columns by itself, so the caller hands in its client's reference to
+ * `totalSteps` (`tx.workshop_Participation.fields.totalSteps`).
  */
-export function activitiesToDo(
-  activities: WorkshopActivity[],
-): WorkshopActivity[] {
-  const entered = (a: WorkshopActivity) => a.startedAt?.getTime() ?? -Infinity;
-  return activities
-    .filter((activity) => !isActivityFinished(activity))
-    .sort((a, b) => entered(b) - entered(a));
+export function finishedActivityWhere(
+  totalSteps: Prisma.FieldRef<'Workshop_Participation', 'Int'>,
+): Prisma.Workshop_ParticipationWhereInput {
+  return { totalSteps: { gt: 0 }, solvedSteps: { gte: totalSteps } };
+}
+
+/**
+ * How many activities a talent still has to walk: the count the home shows
+ * beside its way into « Mon parcours », where each one sits under the event
+ * that offers it (`buildParcours`).
+ */
+export function activitiesToDoCount(
+  activities: readonly WorkshopActivity[],
+): number {
+  return activities.filter((activity) => !isActivityFinished(activity)).length;
 }
 
 export type TalentWorkshops = {
   /**
-   * The activities of the events running today, for the dashboard's hero.
-   * Empty on any day none of the talent's events offering one is running.
+   * The activities offered right now by the events running today, through an
+   * enrolment the dev space shows, for the dashboard's hero. Empty on any day
+   * none of the talent's events offering one is running, and at any moment of
+   * it none is offered at (`isOfferedNow`).
    */
   today: WorkshopActivity[];
   /** Every other activity the talent has been offered, newest event first. */

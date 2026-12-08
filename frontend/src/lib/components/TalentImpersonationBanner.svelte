@@ -1,13 +1,12 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { resolve } from '$app/paths';
-  import { enter } from '$lib/motion';
-  import { stopImpersonating } from '$lib/impersonation';
+  import { enter } from '#lib/motion/index.ts';
+  import { stopImpersonating } from '#lib/impersonation.ts';
+  import { impersonatedBy } from '#lib/domain/impersonation.ts';
   import UserCheck from '@lucide/svelte/icons/user-check';
   import LogOut from '@lucide/svelte/icons/log-out';
   import { toast } from 'svelte-sonner';
-  import PlanningPreviewToggle from '$lib/components/talent/PlanningPreviewToggle.svelte';
-  import type { PlanningPreview } from '$lib/server/talentPlanningPreview';
 
   // Shown to an admin impersonating a talent. The talent portal is a light,
   // sidebar-less layout, so the staff-rail ImpersonationCard doesn't fit here.
@@ -21,22 +20,12 @@
 
   let busy = $state(false);
 
-  const session = $derived(
-    page.data.session as { impersonatedBy?: string | null } | null,
-  );
   const talent = $derived(
     page.data.talent as { prenom?: string; nom?: string } | null,
   );
-  const isImpersonating = $derived(Boolean(session?.impersonatedBy));
+  const isImpersonating = $derived(impersonatedBy(page.data.session) !== null);
   const name = $derived(
     [talent?.prenom, talent?.nom].filter(Boolean).join(' ') || 'ce talent',
-  );
-  // Dev-tooling: cycle the talent home's session card through its
-  // states. Resolved by the root layout load; only true while impersonating a
-  // talent, so the toggle never shows on a real student's session.
-  const canPreviewPlanning = $derived(Boolean(page.data.canPreviewPlanning));
-  const planningPreview = $derived(
-    (page.data.planningPreview ?? null) as PlanningPreview | null,
   );
 
   async function returnToAdmin() {
@@ -52,7 +41,7 @@
       // would not: Crisp injects a side-effecting widget into the document
       // with no Svelte teardown, so an in-app `goto` left its chat bubble
       // floating over the admin space.
-      window.location.href = resolve('/staff/admin/talents');
+      window.location.href = resolve('staff/admin/talents');
     } catch (err) {
       console.error(err);
       toast.error('Impossible de revenir au compte admin.');
@@ -92,9 +81,6 @@
           Revenir
         </button>
       </div>
-      {#if canPreviewPlanning}
-        <PlanningPreviewToggle current={planningPreview} />
-      {/if}
     </div>
   </div>
 {/if}

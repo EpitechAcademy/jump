@@ -12,9 +12,9 @@
  * And it makes the write order one decision in one place instead of an ordering
  * every scenario has to get right on its own.
  *
- * The services are deliberately not used. They all reach `$lib/server/db`, which
- * reads `$env/dynamic/private` and does not resolve outside Vite, and calling
- * them one row at a time would be far slower besides. What the app's own logic
+ * The services are deliberately not used. Many of them reach SvelteKit's
+ * `$app/*` modules, which resolve only under Vite, and calling them one row at
+ * a time would be far slower besides. What the app's own logic
  * does instead is CHECK the result: see `assert/`. The generator constructs, the
  * domain verifies.
  */
@@ -71,6 +71,8 @@ export type Buffered = {
   eventConfig_Module: Prisma.EventConfig_ModuleCreateManyInput[];
   eventConfig_ShownStatus: Prisma.EventConfig_ShownStatusCreateManyInput[];
   eventConfig_Workshop: Prisma.EventConfig_WorkshopCreateManyInput[];
+  eventConfig_Hero: Prisma.EventConfig_HeroCreateManyInput[];
+  eventConfig_HeroImage: Prisma.EventConfig_HeroImageCreateManyInput[];
   participation: Prisma.ParticipationCreateManyInput[];
   planning_Slot: Prisma.Planning_SlotCreateManyInput[];
   eventPresence: Prisma.EventPresenceCreateManyInput[];
@@ -108,8 +110,6 @@ const MODEL_ORDER = [
   'staffProfile',
   'signatory',
   'talentHome_Note',
-  'talentHome_Highlight',
-  'talentHome_HighlightImage',
   'talentHome_NoteImage',
   'staffInvitation',
   'adminApi_Token',
@@ -137,6 +137,11 @@ const MODEL_ORDER = [
   'eventConfig_Module',
   'eventConfig_ShownStatus',
   'eventConfig_Workshop',
+  'eventConfig_Hero',
+  'eventConfig_HeroImage',
+  // After the events: the campus's highlight may point at one of them.
+  'talentHome_Highlight',
+  'talentHome_HighlightImage',
   'participation',
   'planning_Slot',
   'eventPresence',
@@ -332,7 +337,7 @@ export async function wipe(
   /**
    * Catalogue rows the generator owns but that carry their own natural keys
    * rather than seed ids - the feedback forms, keyed on a slug, and the event
-   * categories and workshop domains, keyed on the key the API names them by. Their seeders are
+   * categories, workshop domains and badges, keyed on the key the API names them by. Their seeders are
    * create-only, which is right for `--catalog-only` against a live database and
    * wrong for a full generation: without this, an edit to a fixture would never
    * reach a database that had already been seeded once, and the fixture and the
@@ -342,10 +347,16 @@ export async function wipe(
     formSlugs?: readonly string[];
     categoryKeys?: readonly string[];
     domainKeys?: readonly string[];
+    badgeKeys?: readonly string[];
   } = {},
 ): Promise<number> {
   const seeded = { startsWith: SEED_ID_PREFIX };
-  const { formSlugs = [], categoryKeys = [], domainKeys = [] } = catalogue;
+  const {
+    formSlugs = [],
+    categoryKeys = [],
+    domainKeys = [],
+    badgeKeys = [],
+  } = catalogue;
   let removed = 0;
   const drop = async (label: string, run: () => Promise<{ count: number }>) => {
     const { count } = await run();
@@ -353,6 +364,21 @@ export async function wipe(
     removed += count;
   };
 
+  // First, since a badge rule Restricts onto the events, categories and domains
+  // dropped below. Every award of a seeded badge goes, whoever holds it: the
+  // badge does not outlive the generation, so neither can what it gave.
+  if (badgeKeys.length > 0) {
+    await drop('badge_Award', () =>
+      prisma.badge_Award.deleteMany({
+        where: { badgeKey: { in: [...badgeKeys] } },
+      }),
+    );
+    await drop('badge_Definition', () =>
+      prisma.badge_Definition.deleteMany({
+        where: { key: { in: [...badgeKeys] } },
+      }),
+    );
+  }
   await drop('authIdentityRepair', () =>
     prisma.authIdentityRepair.deleteMany({ where: { id: seeded } }),
   );
@@ -448,6 +474,12 @@ export async function wipe(
   await drop('eventConfig_Workshop', () =>
     prisma.eventConfig_Workshop.deleteMany({ where: { eventId: seeded } }),
   );
+  await drop('eventConfig_HeroImage', () =>
+    prisma.eventConfig_HeroImage.deleteMany({ where: { eventId: seeded } }),
+  );
+  await drop('eventConfig_Hero', () =>
+    prisma.eventConfig_Hero.deleteMany({ where: { eventId: seeded } }),
+  );
   await drop('eventConfig_Module', () =>
     prisma.eventConfig_Module.deleteMany({ where: { eventId: seeded } }),
   );
@@ -484,6 +516,10 @@ export async function wipe(
   }
   await drop('diploma_Template', () =>
     prisma.diploma_Template.deleteMany({ where: { id: seeded } }),
+  );
+  // Only the generator's own lines: the defaults belong to the migration.
+  await drop('mascot_Line', () =>
+    prisma.mascot_Line.deleteMany({ where: { id: seeded } }),
   );
   // The activity before its host, which it Restricts onto; its cover pictures
   // go with it.

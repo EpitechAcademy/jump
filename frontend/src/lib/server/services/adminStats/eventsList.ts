@@ -42,17 +42,18 @@ import {
   SOON_WITHIN_DAYS,
   type EventConfigState,
   type PreparationHorizon,
-} from '$lib/domain/eventReadiness';
-import type { EventLifecycleStatus } from '$lib/domain/eventLifecycle';
-import type { EventModuleKey } from '$lib/domain/eventModules';
+} from '#lib/domain/eventReadiness.ts';
+import type { EventLifecycleStatus } from '#lib/domain/eventLifecycle.ts';
+import type { EventModuleKey } from '#lib/domain/eventModules.ts';
 import {
   HIDDEN_PARTICIPATION_DEFINITION,
   SYNCED_PARTICIPATION_DEFINITION,
   VISIBLE_PARTICIPATION_DEFINITION,
-} from '$lib/domain/sfMemberStatus';
-import { metric, type Metric } from '$lib/server/adminApi/metrics';
-import type { Scope } from '$lib/server/adminApi/scope';
-import type { AdminEventVM } from '$lib/server/services/events';
+} from '#lib/domain/sfMemberStatus.ts';
+import { metric, type Metric } from '#lib/server/adminApi/metrics.ts';
+import { UnknownScopeError, type Scope } from '#lib/server/adminApi/scope.ts';
+import { prisma } from '#lib/server/db.ts';
+import type { AdminEventVM } from '#lib/server/services/events.ts';
 import { hiddenEnrolmentsByEvent, scopedEvents } from './cohort';
 import {
   sinceLabelFr,
@@ -135,6 +136,7 @@ export type EventsList<Row> = {
     campus: string;
     status: string;
     state: string;
+    category: string;
   };
   events: Metric;
   list: Metric<Row[]>;
@@ -144,7 +146,25 @@ export type EventsList<Row> = {
 export type EventsListParams = {
   status?: EventLifecycleStatus;
   state?: EventsListState;
+  /** Keep only the events of this category, archived or not. */
+  categoryKey?: string;
 };
+
+/**
+ * Refuses a category no event could carry, listing the ones that exist: an
+ * unknown filter is a refusal, never an empty list that reads as « none ».
+ */
+async function assertCategoryExists(key: string): Promise<void> {
+  const categories = await prisma.eventConfig_Category.findMany({
+    select: { key: true },
+    orderBy: { key: 'asc' },
+  });
+  if (!categories.some((category) => category.key === key)) {
+    throw new UnknownScopeError(
+      `Catégorie « ${key} » introuvable. Les clés existantes sont : ${categories.map((c) => c.key).join(', ')}.`,
+    );
+  }
+}
 
 const identityOf = (event: AdminEventVM): EventIdentity => ({
   eventId: event.id,
@@ -177,11 +197,20 @@ async function selectEvents(
   scope: Scope,
   params: EventsListParams,
 ): Promise<{ matching: AdminEventVM[]; page: AdminEventVM[] }> {
+  if (params.categoryKey !== undefined) {
+    await assertCategoryExists(params.categoryKey);
+  }
   const { events } = await scopedEvents(scope);
 
   const matching = events
     .filter((event) => {
       if (params.status && event.status !== params.status) return false;
+      if (
+        params.categoryKey !== undefined &&
+        event.category?.key !== params.categoryKey
+      ) {
+        return false;
+      }
       if (!params.state) return true;
       if (params.state === 'to_prepare') return isEventToPrepare(event);
       return event.configState === params.state;
@@ -197,6 +226,7 @@ function labels(scope: Scope, params: EventsListParams) {
     campus: scope.campus?.name ?? 'tous',
     status: params.status ?? 'tous',
     state: params.state ?? 'tous',
+    category: params.categoryKey ?? 'toutes',
   };
 }
 
@@ -247,7 +277,7 @@ export async function getEventsConfigList<F extends SinceFilter = SinceFilter>(
           horizon: event.horizon,
         };
       }),
-      `${IDENTITY_DEFINITION} « configState » est l'état affiché par la page Événements de l'espace admin : unconfigured (aucune section activée), ready (configuré mais masqué) ou shown (visible dans l'espace dev). « missing » liste ce qui n'est pas renseigné, y compris ce qui n'empêche rien ; « activationBlockers » liste ce qui empêche vraiment de le rendre visible, et une liste vide veut dire qu'un simple basculement suffit. « category » est sa catégorie (« key », la clé que prend write_event_config, et « label », son libellé), ou null s'il n'en a pas. « shownStatuses » liste les statuts Salesforce dont l'espace dev affiche les inscriptions sur cet événement. « participants » compte les inscriptions, ${VISIBLE_PARTICIPATION_DEFINITION}. « hiddenFromDevSpace » compte les ${HIDDEN_PARTICIPATION_DEFINITION} « syncedEnrolments » compte les ${SYNCED_PARTICIPATION_DEFINITION} « addedAt » est la date à laquelle l'événement est arrivé dans Jump, par la synchronisation Salesforce ou créé à la main. ${HORIZON_DEFINITION} Limité à ${EVENTS_LIST_LIMIT} lignes.`,
+      `${IDENTITY_DEFINITION} « configState » est l'état affiché par la page Événements de l'espace admin : unconfigured (aucune section activée), ready (configuré mais masqué) ou shown (activé : visible dans l'espace dev, et par ses talents et leurs parents). « missing » liste ce qui n'est pas renseigné, y compris ce qui n'empêche rien ; « activationBlockers » liste ce qui empêche vraiment de le rendre visible, et une liste vide veut dire qu'un simple basculement suffit. « category » est sa catégorie (« key », la clé que prend write_event_config, et « label », son libellé), ou null s'il n'en a pas. « shownStatuses » liste les statuts Salesforce dont l'espace dev affiche les inscriptions sur cet événement. « participants » compte les inscriptions, ${VISIBLE_PARTICIPATION_DEFINITION}. « hiddenFromDevSpace » compte les ${HIDDEN_PARTICIPATION_DEFINITION} « syncedEnrolments » compte les ${SYNCED_PARTICIPATION_DEFINITION} « addedAt » est la date à laquelle l'événement est arrivé dans Jump, par la synchronisation Salesforce ou créé à la main. ${HORIZON_DEFINITION} Limité à ${EVENTS_LIST_LIMIT} lignes.`,
     ),
     byHorizon: metric(
       byHorizon,

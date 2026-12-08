@@ -27,7 +27,11 @@ import { PRENOMS, SEED_MAIL_DOMAIN, STAFF_MAIL_DOMAIN } from './catalog/people';
 import type { CampusSpec } from './catalog/campuses';
 import type { SchoolSpec } from './catalog/schools';
 import type { SlotBlueprint } from './catalog/planning';
-import { workshopActivityId } from './catalog/workshops';
+import {
+  workshopActivityId,
+  workshopPoints,
+  workshopSpec,
+} from './catalog/workshops';
 import type { Rng } from './rng';
 import { isShownInDevSpace } from '../../src/lib/domain/sfMemberStatus';
 import { activationBlockers } from '../../src/lib/domain/eventReadiness';
@@ -37,9 +41,17 @@ import {
 } from '../../src/lib/domain/xp';
 import { workshopGrantSourceId } from '../../src/lib/domain/workshops';
 import { eventEndInstant, eventStartInstant } from '../../src/lib/domain/event';
+import { dateKeyToDbDate } from '../../src/lib/domain/eventPresence';
+import {
+  eventHeroImageKey,
+  type EventHeroStage,
+} from '../../src/lib/domain/eventHero';
+import { stillKeyOf } from '../../src/lib/domain/pictures';
 import {
   CIVILITE_OPTIONS,
   PARENT_TYPE_OPTIONS,
+  UNSTATED_SIGNER_RELATIONSHIP,
+  parentSignerRelationship,
   type Civilite,
 } from '../../src/lib/domain/profile';
 import { INTEREST_COUNTS } from '../../src/lib/validation/onboarding';
@@ -412,6 +424,13 @@ export class World {
   readonly reservedEventIds = new Set<string>();
   /** Enrolments, so a scenario can mark presence without re-deriving the roster. */
   readonly roster = new Map<string, TalentRef[]>();
+  /** The activities each event offers, by slug, in the order it offers them. */
+  private readonly offers = new Map<string, string[]>();
+  /**
+   * `talentId:slug` of every activity walked: a talent walks one once, whatever
+   * event offered it (`Workshop_Participation` is keyed on the pair).
+   */
+  private readonly walked = new Set<string>();
 
   /**
    * The closing question bank, read from the database before any scenario runs.
@@ -587,26 +606,13 @@ export class World {
    * the platform's first if every one already is. Claims the campus it
    * resolves to (see `reservedCampusNames`), so stage and club can each ask
    * for their own without a caller having to reason about the other's pick.
-   *
-   * `unsuitable` names campuses the caller cannot use at all, whoever claimed
-   * them: a state the scenario places would not show there. The fallback never
-   * lands on one, and none left to use is an error rather than a campus where
-   * the state silently disappears.
    */
-  pickCampus(
-    preferred: string,
-    unsuitable: ReadonlySet<string> = new Set(),
-  ): CampusRef {
-    const usable = [...this.campuses.values()].filter(
-      (c) => !unsuitable.has(c.name),
-    );
-    const free = usable.filter((c) => !this.reservedCampusNames.has(c.name));
-    const campus =
-      free.find((c) => c.name === preferred) ?? free[0] ?? usable[0];
-    if (!campus)
-      throw new Error(
-        `No usable campus in this profile for pickCampus("${preferred}"): every one is unsuitable (${[...unsuitable].join(', ')}).`,
-      );
+  pickCampus(preferred: string): CampusRef {
+    const all = [...this.campuses.values()];
+    const free = all.filter((c) => !this.reservedCampusNames.has(c.name));
+    const campus = (free.find((c) => c.name === preferred) ??
+      free[0] ??
+      all[0])!;
     this.reservedCampusNames.add(campus.name);
     return campus;
   }
@@ -1206,9 +1212,34 @@ export class World {
     workshops?: readonly {
       slug: string;
       labelOverride?: string;
+      /**
+       * The moment it is offered at: the index of one of `days`, and with it
+       * optionally a half-day. Omitted, it is offered for the whole event,
+       * which is what most events do.
+       */
+      dayIndex?: number;
+      slot?: 'morning' | 'afternoon';
     }[];
     /** Events with no Salesforce origin do not exist in production. */
     externalId?: string | null;
+    /** Its own sign-up form, where « Je m'inscris » leads on the home. */
+    signupUrl?: string | null;
+    /**
+     * What it says on its talents' home at each stage, as `write_event_config`
+     * would store it: a field left out keeps the mockup's words, and a picture
+     * (the stages before the event only) is a copy Jump would have made.
+     */
+    hero?: Partial<
+      Record<
+        EventHeroStage,
+        {
+          title?: string;
+          text?: string;
+          buttonLabel?: string;
+          picture?: { width: number; height: number; animated?: boolean };
+        }
+      >
+    >;
   }): EventRef {
     const eventId = id('evt', opts.campus.name, opts.key);
     const clock = this.ctx.clock;
@@ -1277,7 +1308,40 @@ export class World {
       closingTemplateId: opts.closingTemplateId ?? null,
       feedbackFormId: opts.feedbackFormId ?? null,
       diplomaTemplateId: opts.diplomaTemplateId ?? null,
+      signupUrl: opts.signupUrl ?? null,
     });
+
+    for (const [stage, written] of Object.entries(opts.hero ?? {}) as [
+      EventHeroStage,
+      NonNullable<NonNullable<typeof opts.hero>[EventHeroStage]>,
+    ][]) {
+      this.buffer.eventConfig_Hero.push({
+        eventId,
+        stage,
+        title: written.title ?? null,
+        text: written.text ?? null,
+        buttonLabel: written.buttonLabel ?? null,
+        updatedAt: clock.days(-30),
+      });
+      if (!written.picture) continue;
+      const { animated, width, height } = written.picture;
+      const key = eventHeroImageKey(
+        eventId,
+        stage,
+        '0000seed',
+        animated ? 'gif' : 'webp',
+      );
+      this.buffer.eventConfig_HeroImage.push({
+        eventId,
+        stage,
+        sourceUrl: `https://assets.seed.invalid/event-hero/${opts.key}-${stage}.${animated ? 'gif' : 'png'}`,
+        key,
+        stillKey: animated ? stillKeyOf(key) : null,
+        contentType: animated ? 'image/gif' : 'image/webp',
+        width,
+        height,
+      });
+    }
 
     for (const moduleKey of opts.modules ?? []) {
       this.buffer.eventConfig_Module.push({
@@ -1302,12 +1366,21 @@ export class World {
       });
     }
 
+    this.offers.set(
+      eventId,
+      (opts.workshops ?? []).map((workshop) => workshop.slug),
+    );
     for (const [index, workshop] of (opts.workshops ?? []).entries()) {
       this.buffer.eventConfig_Workshop.push({
         eventId,
         activityId: workshopActivityId(workshop.slug),
         position: index,
         labelOverride: workshop.labelOverride ?? null,
+        day:
+          workshop.dayIndex === undefined
+            ? null
+            : dateKeyToDbDate(clock.dateKey(days[workshop.dayIndex]!)),
+        slot: workshop.slot ?? null,
         createdAt: clock.days(-30),
       });
     }
@@ -1691,12 +1764,67 @@ export class World {
   // ─── Activités en ligne ───────────────────────────────────────────────────
 
   /**
+   * Who each activity was put in front of: every event that has begun and
+   * offers one, oldest first, with the talents whose enrolment its dev space
+   * shows and the activities it offers them (`hasWalked` says which one a
+   * talent already walks, through another event). The measure in
+   * `PROFILE.md` (« Activités en ligne ») is taken on that same population.
+   *
+   * Only a talent who has signed in can be one: an activity is entered from
+   * the talent's own space, so a talent who never opened it walks none, and
+   * `firstLoginAt` is the earliest a walk can begin.
+   */
+  activityAudiences(): {
+    event: EventRef;
+    talent: TalentRef;
+    firstLoginAt: Date;
+    slugs: string[];
+  }[] {
+    const shown = new Set(
+      this.buffer.participation
+        .filter((p) => p.shownInDevSpace)
+        .map((p) => `${p.eventId}:${p.talentId}`),
+    );
+    return this.events
+      .filter(
+        (event) =>
+          event.date <= this.ctx.clock.today &&
+          (this.offers.get(event.id)?.length ?? 0) > 0,
+      )
+      .sort((a, b) => a.date.getTime() - b.date.getTime())
+      .flatMap((event) =>
+        (this.roster.get(event.id) ?? []).flatMap((talent) => {
+          const firstLoginAt = this.talentRow(talent.id).firstLoginAt;
+          if (!firstLoginAt || !shown.has(`${event.id}:${talent.id}`)) {
+            return [];
+          }
+          return [
+            {
+              event,
+              talent,
+              firstLoginAt: new Date(firstLoginAt),
+              slugs: this.offers.get(event.id)!,
+            },
+          ];
+        }),
+      );
+  }
+
+  /** Whether the talent already walks this activity, from whichever event. */
+  hasWalked(talentId: string, slug: string): boolean {
+    return this.walked.has(`${talentId}:${slug}`);
+  }
+
+  /**
    * A talent's state on one online activity, and the XP grant that state implies.
    *
    * The grant is written HERE rather than left to the caller because the two have
    * to agree: the application sets one grant per (talent, activity) to the
    * `points` of every callback, so a participation without its grant, or with
-   * another amount, is a pair no callback could have produced.
+   * another amount, is a pair no callback could have produced. For the same
+   * reason the caller says how far the talent went and the catalogue says what
+   * that is worth (`workshopPoints`): the steps and their prices are the
+   * subject's, not the scenario's.
    *
    * `celebrated` is the float's state, and both halves are worth placing:
    * `false` leaves the whole grant owed a celebration, which is what a talent
@@ -1707,22 +1835,26 @@ export class World {
     talent: TalentRef;
     event: EventRef;
     slug: string;
-    /** What CTFd reports this talent scored, which the grant is. */
-    points: number;
+    /** How many of the subject's steps the talent validated, in order. */
     solvedSteps: number;
-    totalSteps: number;
     /** When the talent first entered; the grant is dated from it too. */
     at: Date;
     celebrated: boolean;
   }): void {
-    const amount = opts.points;
+    const spec = workshopSpec(opts.slug);
+    const key = `${opts.talent.id}:${opts.slug}`;
+    if (this.walked.has(key)) {
+      throw new Error(`${opts.talent.id} already walks ${opts.slug}.`);
+    }
+    this.walked.add(key);
+    const amount = workshopPoints(spec, opts.solvedSteps);
     this.buffer.workshop_Participation.push({
       talentId: opts.talent.id,
       activityId: workshopActivityId(opts.slug),
       eventId: opts.event.id,
       campusId: opts.event.campusId,
       solvedSteps: opts.solvedSteps,
-      totalSteps: opts.totalSteps,
+      totalSteps: spec.stepValues.length,
       xpCelebrated: opts.celebrated ? amount : 0,
       firstEnteredAt: opts.at,
       updatedAt: opts.at,
@@ -1738,6 +1870,19 @@ export class World {
         at: opts.at,
       });
     }
+  }
+
+  /**
+   * What the talent's guardian declares when they sign, as the parent portal
+   * pre-selects it from the guardian the wizard recorded
+   * (`parentSignerRelationship`).
+   */
+  guardianRelationship(talent: TalentRef): string {
+    const row = this.talentRow(talent.id);
+    return (
+      parentSignerRelationship(row.parentType, row.parentCivilite) ??
+      UNSTATED_SIGNER_RELATIONSHIP
+    );
   }
 
   /**
@@ -1778,7 +1923,7 @@ export class World {
       decidedAt: opts.decidedAt,
       signerPrenom: signed ? 'Responsable' : null,
       signerNom: signed ? opts.talent.nom : null,
-      relationship: signed ? 'Parent' : null,
+      relationship: signed ? this.guardianRelationship(opts.talent) : null,
       city: signed ? 'Paris' : null,
       note: opts.note ?? null,
       source,
@@ -1801,13 +1946,17 @@ export class World {
     for (const row of this.buffer.talent) {
       const talentId = row.id as string;
       row.xp = this.xpByTalent.get(talentId) ?? 0;
+      // A seeded talent has already been shown the level it stands on, as the
+      // migration that added the column decided for production; a scenario
+      // that wants the level scene owed sets its own value (#540).
+      row.levelCelebratedXp ??= row.xp;
       row.eventsCount = this.presentEventsByTalent.get(talentId)?.size ?? 0;
     }
   }
 
   /**
-   * Awards the ranking bonus on every finished attempt, the way the application
-   * awards it.
+   * Records the place every finished attempt finished at, and awards the
+   * ranking bonus on it, the way the application does both.
    *
    * **A rank is a property of the field, not of an attempt.** It used to be
    * passed in per attempt - `rank: index + 1`, `fieldSize` a guess at the cohort
@@ -1895,6 +2044,8 @@ export class World {
           .slice(0, index)
           .filter((earlier) => better(earlier, attempt)).length;
         const rank = ahead + 1;
+        // The place is kept whatever it pays, as the finish callback keeps it.
+        attempt.rankAtFinish = rank;
         if (rank > minigameRankBonusLimit(fieldSize)) continue;
         const bonus = minigameRankBonus(rank, fieldSize);
         if (bonus <= 0) continue;

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { onImageBroken } from '$lib/actions/onImageBroken';
-  import { reducedMotionUrl, type ShownPicture } from '$lib/domain/pictures';
-  import { cn } from '$lib/utils';
+  import { onImageBroken } from '#lib/actions/onImageBroken.ts';
+  import { reducedMotionUrl, type ShownPicture } from '#lib/domain/pictures.ts';
+  import { cn } from '#lib/utils.ts';
 
   // A picture Jump copied (`ShownPicture`), drawn as it is: any proportion, any
   // size, still or animated. Decorative wherever it is drawn: the words beside
@@ -17,6 +17,13 @@
   //     definite width lets the browser reserve the box before the bytes land:
   //     bounded in height with both sides `auto`, the image is 0 x 0 until it
   //     loads and the hero jumps when it does.
+  //   - `tile`: the cover of one subject in a list (the hero's choices, Mon
+  //     parcours's activities), as wide as its tile in a 16:9 box, so a row of
+  //     choices lines up whatever each picture's proportion. The picture is
+  //     shown whole in it, on the brand's dark ground, the drawn visual's own:
+  //     cutting it to fill the box sheared a 16:10 maze's frame at the top and
+  //     bottom only, and the picture read as off-centre. The box is fixed by
+  //     the ratio, so nothing jumps either.
   //   - `sprite`: a character drawn small beside a line of text, at a fixed
   //     height. A tiny one is pixel art, kept crisp rather than blurred.
   //
@@ -32,7 +39,7 @@
   }: {
     picture: ShownPicture;
     still?: ShownPicture | null;
-    layout: 'hero' | 'sprite';
+    layout: 'hero' | 'tile' | 'sprite';
     /** Called when the picture cannot be shown, so the host can drop it. */
     onBroken: () => void;
   } = $props();
@@ -43,7 +50,9 @@
 <picture
   class={layout === 'hero'
     ? 'flex shrink-0 justify-center sm:w-2/5'
-    : 'self-start'}
+    : layout === 'tile'
+      ? 'block'
+      : 'self-start'}
 >
   {#if motionless}
     <source media="(prefers-reduced-motion: reduce)" srcset={motionless} />
@@ -61,9 +70,11 @@
     style:--picture-ratio={picture.width / picture.height}
     class={layout === 'hero'
       ? 'block h-auto w-full max-w-[min(var(--picture-width),calc(40svh*var(--picture-ratio)))] ring-1 ring-white/20 sm:max-w-[min(var(--picture-width),calc(20rem*var(--picture-ratio)))]'
-      : cn(
-          'h-12 w-auto max-w-full',
-          picture.width < 128 && '[image-rendering:pixelated]',
-        )}
+      : layout === 'tile'
+        ? 'block aspect-video w-full bg-epi-dark object-contain ring-1 ring-white/20'
+        : cn(
+            'h-12 w-auto max-w-full',
+            picture.width < 128 && '[image-rendering:pixelated]',
+          )}
   />
 </picture>

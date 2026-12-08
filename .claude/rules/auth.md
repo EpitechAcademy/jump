@@ -8,6 +8,8 @@ paths:
   - "frontend/src/routes/**/login/**"
   - "frontend/src/routes/**/oauth/**"
   - "frontend/src/routes/api/auth/**"
+  - "frontend/src/routes/api/jobs/**"
+  - "frontend/src/lib/server/cronJob.ts"
   - "frontend/src/routes/api/test/login-as/**"
   - "frontend/scripts/{accept-invitation,bootstrap-admins}.ts"
   - "frontend/src/lib/server/services/__integration__/{emailOtpAudience,microsoftOAuthCallback,staffDoor}.integration.test.ts"
@@ -40,8 +42,8 @@ Inside a workspace, role-based gating goes through **one table** of named role g
 | `devMember`      | `superdev`, `dev` | Dev workspace daily ops (participants, closings, update) |
 | `realSendArmers` | `admin`           | Arming real outbound sends / login-redirect pin          |
 
-- **Client:** `const canEdit = $derived(can('devMember', page.data.staffProfile?.staffRole))`, then apply one of the UI patterns below. Import: `$lib/domain/permissions`.
-- **Server:** `requireStaffGroup(locals, 'devMember')`. Import: `$lib/server/auth/guards`. Call it in every mutating action, or at the top of a `load` to gate a whole route.
+- **Client:** `const canEdit = $derived(can('devMember', page.data.staffProfile?.staffRole))`, then apply one of the UI patterns below. Import: `#lib/domain/permissions`.
+- **Server:** `requireStaffGroup(locals, 'devMember')`. Import: `#lib/server/auth/guards`. Call it in every mutating action, or at the top of a `load` to gate a whole route.
 
 **There is no superdev-only group today.** `superdev` and `dev` are permission-identical; the only thing the enum still separates is which roles a superdev may invite (`INVITABLE_STAFF_ROLES`, a catalogue, not a gate). Add a group back to `STAFF_GROUPS` the day a lead-only action exists. Never inline a `['superdev']` array at a call site.
 
@@ -52,6 +54,20 @@ Inside a workspace, role-based gating goes through **one table** of named role g
 | Hide              | Nav entries to restricted destinations (sidebar, menus)  |
 | Disable + tooltip | Mutating controls visible on shared screens              |
 | Redirect / 403    | Direct URL access, via `requireStaffGroup` in the `load` |
+
+### Remote functions carry their own gate
+
+No route guard reaches a remote function. `applyRouteGuards` reads `event.route.id`: a `query` arrives on `/_app/remote/…` with no route at all, and a `command` names the page it came from in `x-sveltekit-pathname`, a header the caller writes. So a remote function is declared only through `gatedQuery` / `gatedCommand` (`#lib/server/remoteFunctions.ts`), which take a `RemoteGate` and run it before the schema and the body; `remoteFunctions.test.ts` refuses kit's own `query`, `command`, `form` and `prerender` anywhere else.
+
+- `{ admin: true }` and `{ staff: group }` are `requireAdminSession` and `requireStaffGroup`.
+- `{ talent: 'appOpen' }` is what every talent page past the welcome splash, the wizard and `/charte` asks, read off `talentStanding`, which the route guards read too. `{ talent: 'signedIn' }` is for what the wizard itself needs, never for the talent's own data before the charte.
+- `form` stays out: Jump's forms are superforms, and a second form system is a decision for the whole codebase.
+
+A file named `remote.<ext>` is a remote module to kit wherever it sits, so name a server helper otherwise (`images/copy.ts` was `images/remote.ts`).
+
+### Machine secrets: one comparison
+
+`/api/*` routes authenticate themselves (`applyRouteGuards` skips them). The env-var credentials a machine sends as `Authorization: Bearer …` (`CRON_SECRET`, `WORKER_API_TOKEN`, `LOAD_TEST_SECRET`) are compared by `bearerMatches` / `requireBearerSecret` (`auth/bearerSecret.ts`) and nowhere else: an unset secret refuses everything, the comparison is constant time. A cron job is `export const POST = cronJob(name, run)` (`#lib/server/cronJob.ts`), never a handler that checks the secret itself; `cronJob.gate.test.ts` calls every export under `routes/api/jobs/` without the secret and fails on anything but a 401. The block used to be copied into each job, and the copy is where the `!==` comparison every job carried until 27/05/2026 lived on.
 
 ## Auth System
 

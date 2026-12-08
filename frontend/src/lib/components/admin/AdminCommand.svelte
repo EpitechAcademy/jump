@@ -1,5 +1,5 @@
 <script lang="ts">
-  import * as Command from '$lib/components/ui/command';
+  import * as Command from '#lib/components/ui/command/index.ts';
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { onMount, onDestroy } from 'svelte';
@@ -8,13 +8,14 @@
   import UsersRound from '@lucide/svelte/icons/users-round';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import type { LucideIcon } from '@lucide/svelte';
-  import { Skeleton } from '$lib/components/ui/skeleton';
-  import { ADMIN_NAV } from '$lib/components/admin/adminNav';
+  import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+  import { ADMIN_NAV } from '#lib/components/admin/adminNav.ts';
+  import { searchPeople } from './people.remote';
   import {
     buildHaystack,
     matchesAllTokens,
     searchTokens,
-  } from '$lib/components/staff/datatable/search';
+  } from '#lib/components/staff/datatable/search.ts';
 
   // Admin-only command palette (Cmd/Ctrl+K), two surfaces in one list:
   //  - Navigation: jump to any admin page, filtered client-side (instant, no
@@ -26,19 +27,31 @@
   // Reuses the same ui/command kit.
   let { open = $bindable(false) }: { open?: boolean } = $props();
 
-  type PersonResult = {
-    type: 'talent' | 'parent' | 'staff';
-    id: string;
-    name: string;
-    email: string | null;
-    sub: string | null;
-    navQ: string;
-  };
+  type PersonResult = NonNullable<
+    ReturnType<typeof searchPeople>['current']
+  >[number];
 
   let inputValue = $state('');
-  let results = $state<PersonResult[]>([]);
-  let searching = $state(false);
-  let searchTimeout: ReturnType<typeof setTimeout>;
+  // What the people search is asked: the input once typing pauses for 250ms.
+  let term = $state('');
+  let debounceTimer: ReturnType<typeof setTimeout>;
+  $effect(() => {
+    const q = inputValue.trim();
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => (term = q), 250);
+    return () => clearTimeout(debounceTimer);
+  });
+
+  // One query per term, so the people listed always answer the term in force:
+  // an answer to an earlier one lands on its own query, which nothing reads.
+  const people = $derived(term.length >= 2 ? searchPeople(term) : null);
+  const results = $derived(
+    inputValue.trim().length >= 2 ? (people?.current ?? []) : [],
+  );
+  const searching = $derived(
+    inputValue.trim().length >= 2 &&
+      (term !== inputValue.trim() || (people?.loading ?? false)),
+  );
 
   // Navigation is the same `ADMIN_NAV` the sidebar renders, grouped by section
   // so the short labels stay unambiguous (a section heading supplies the
@@ -84,33 +97,13 @@
       // The members roster sits below the invitations queue, so jump straight to
       // it via the #members anchor: the section reads the ?q and filters to this
       // person, in view immediately instead of buried below the invitations.
-      go(`${resolve('/staff/admin/users')}?q=${q}#members`);
+      go(`${resolve('staff/admin/users')}?q=${q}#members`);
     } else {
       // Talents and parents both resolve to the talents directory (a parent
       // points at their child); it's a single table, so no anchor needed.
-      go(`${resolve('/staff/admin/talents')}?q=${q}`);
+      go(`${resolve('staff/admin/talents')}?q=${q}`);
     }
   }
-
-  $effect(() => {
-    const q = inputValue.trim();
-    if (q.length < 2) {
-      results = [];
-      return;
-    }
-    searching = true;
-    clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(async () => {
-      try {
-        const res = await fetch(
-          `${resolve('/api/admin/people')}?q=${encodeURIComponent(q)}`,
-        );
-        if (res.ok) results = await res.json();
-      } finally {
-        searching = false;
-      }
-    }, 250);
-  });
 
   const talents = $derived(results.filter((r) => r.type === 'talent'));
   const parents = $derived(results.filter((r) => r.type === 'parent'));

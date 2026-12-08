@@ -1,13 +1,12 @@
 import type { Actions, PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
-import { recordUsage } from '$lib/server/usage/record';
-import { USAGE_FEATURES } from '$lib/domain/usage';
+import { JUMP_GAMES_URL } from '$app/env/private';
+import { recordUsage } from '#lib/server/usage/record.ts';
+import { USAGE_FEATURES } from '#lib/domain/usage.ts';
 import {
   checkTalentEligibility,
   mintAttempt,
-  markMinigameRewardsSeen,
-} from '$lib/server/services/minigameService';
+} from '#lib/server/services/minigameService.ts';
 
 /**
  * Read-only: never mints here. `load` runs on speculative hover-preload, so a
@@ -17,7 +16,7 @@ import {
 export const load: PageServerLoad = async ({ locals, params }) => {
   if (!locals.talent) throw error(401, 'Non autorisé');
 
-  const jumpGamesUrl = env.JUMP_GAMES_URL;
+  const jumpGamesUrl = JUMP_GAMES_URL;
   if (!jumpGamesUrl) {
     console.error('[minigames] JUMP_GAMES_URL not configured.');
     throw error(503, 'Entraînements temporairement indisponibles.');
@@ -41,7 +40,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 export const actions: Actions = {
   play: async ({ locals, params }) => {
     if (!locals.talent) throw error(401, 'Non autorisé');
-    if (!env.JUMP_GAMES_URL) {
+    if (!JUMP_GAMES_URL) {
       throw error(503, 'Entraînements temporairement indisponibles.');
     }
 
@@ -56,17 +55,5 @@ export const actions: Actions = {
     recordUsage(USAGE_FEATURES.TALENT_MINIGAME_OPEN, { locals });
 
     return { token: result.result.token };
-  },
-
-  /**
-   * Stamp the XP celebration as seen. Called client-side the moment the game
-   * reports a valid finish (the float plays here, not on the next dashboard
-   * visit). Idempotent and scoped to the talent's own unseen-but-awarded
-   * attempts, so the dashboard fallback stays safe if they leave mid-animation.
-   */
-  acknowledgeMinigameReward: async ({ locals }) => {
-    if (!locals.talent) throw error(401, 'Non autorisé');
-    await markMinigameRewardsSeen(locals.talent.id);
-    return { acknowledged: true };
   },
 };
