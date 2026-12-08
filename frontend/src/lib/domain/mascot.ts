@@ -10,6 +10,7 @@
  * silent, and silence is a valid state, never an error.
  */
 
+import { FEEDBACK_ASKED_DAYS } from './feedback';
 import { daysBetween, type DateKey } from './planningTime';
 import { fillTokens, unknownTokens } from './textTokens';
 
@@ -188,6 +189,12 @@ export const MASCOT_MOMENTS = {
       "Le talent vient d'émarger avec le QR code de l'événement : le canard le lui confirme sur l'écran de l'émargement.",
     tokens: ['prenom', 'canard', 'evenement'],
     mood: 'joy',
+  },
+  feedbackInvite: {
+    label: 'Invitation au questionnaire',
+    description: `Le canard vient demander au talent son avis sur un événement, sur l'accueil, une fois par jour tant que le questionnaire n'est pas rempli. Le nom de l'événement est écrit au-dessus de sa phrase, et « Donner mon avis » et « Plus tard » dessous. L'événement peut être encore en cours ou fini depuis ${FEEDBACK_ASKED_DAYS} jours, et rien ne dit que le talent y est venu : la phrase doit sonner juste dans tous ces cas. Jamais un reproche, même à la dixième fois.`,
+    tokens: ['prenom', 'canard', 'evenement'],
+    mood: 'calm',
   },
   feedbackDone: {
     label: 'Questionnaire rempli',
