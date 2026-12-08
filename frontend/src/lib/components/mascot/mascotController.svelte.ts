@@ -246,6 +246,8 @@ export class MascotController {
   #stage: object | null = null;
   /** Lets him go back to the header once his invitation is answered. */
   #releaseInvitation: (() => void) | null = null;
+  /** Told « Plus tard », he is on his way back (`declineInvitation`). */
+  #leaving = false;
   /** He means to ask, once his wait is over and he is free. */
   #wantsToInvite = false;
   /** The wait before he may ask (`#waitToInvite`), undefined once it is over. */
@@ -473,10 +475,19 @@ export class MascotController {
   /**
    * « Plus tard ». Said to a question he came with, it keeps it at hand; said
    * to one the talent called for, it is dropped for the visit.
+   *
+   * Heard at once, and hands back what puts him in the header again, for once
+   * he has flown there: a celebration that takes him on the way does not bring
+   * back a question already answered. Does nothing once he has left another
+   * way, even if he is asking again since.
    */
-  declineInvitation(): void {
+  declineInvitation(): () => void {
     if (this.inviting === 'asked') this.#declined = true;
-    this.postponeInvitation();
+    this.#leaving = true;
+    const release = this.#releaseInvitation;
+    return () => {
+      if (this.#releaseInvitation === release) this.postponeInvitation();
+    };
   }
 
   /**
@@ -517,6 +528,7 @@ export class MascotController {
     this.withdrawInvitation();
     this.#remember(INVITED, this.#invitedMark());
     this.#releaseInvitation = this.enterStage();
+    this.#leaving = false;
     this.inviting = how;
   }
 
@@ -584,13 +596,13 @@ export class MascotController {
    * mid-celebration onto a page with its own) keeps him until it is done,
    * whenever the page left behind lets go. A celebration that takes him from
    * his invitation suspends it: he comes back to it afterwards, once he has
-   * swum a little (`BACK_FROM_STAGE_MS`).
+   * swum a little (`BACK_FROM_STAGE_MS`), unless he was told « Plus tard ».
    */
   enterStage(): () => void {
     if (this.inviting) {
       this.inviting = null;
       this.#releaseInvitation = null;
-      this.#wantsToInvite = true;
+      this.#wantsToInvite = !this.#leaving;
     }
     const stage = {};
     this.#stage = stage;

@@ -723,7 +723,7 @@ describe('MascotController, asking for feedback', () => {
     const mascot = owed();
     mascot.offerInvitation();
     await after(GREETING_DELAY_MS);
-    mascot.declineInvitation();
+    mascot.declineInvitation()();
     expect(mascot.hasQuestion).toBe(true);
 
     // Leaving the page is no answer.
@@ -732,7 +732,7 @@ describe('MascotController, asking for feedback', () => {
     expect(mascot.hasQuestion).toBe(true);
 
     mascot.openInvitation();
-    mascot.declineInvitation();
+    mascot.declineInvitation()();
     expect(mascot.hasQuestion).toBe(false);
   });
 
@@ -782,6 +782,24 @@ describe('MascotController, asking for feedback', () => {
       expect(mascot.state).toBe(asleep ? 'under' : 'awake');
     },
   );
+
+  it('keeps « Plus tard » when a celebration takes him on his way back', async () => {
+    const mascot = owed();
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    const land = mascot.declineInvitation();
+    const release = mascot.enterStage();
+    land();
+    expect(mascot.onStage).toBe(true);
+    release();
+    await after(BACK_FROM_STAGE_MS);
+    expect(mascot.inviting).toBeNull();
+
+    // Landing late takes nothing from a question called for since.
+    mascot.openInvitation();
+    land();
+    expect(mascot.inviting).toBe('asked');
+  });
 
   it('swims first after a celebration shorter than his wait', async () => {
     const mascot = owed();

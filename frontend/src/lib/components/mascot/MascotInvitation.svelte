@@ -20,8 +20,10 @@
   The event's name and the answers are the code's, the sentence the PO's
   (`feedbackInvite`): with no live line, the question can still be answered.
 
-  Focus moves only for a talent who called him back: the duck they pressed
-  went away, so they land on the first answer, and back on him after.
+  Focus moves to his question only for a talent who called him back: the duck
+  they pressed went away, so they land on the first answer. « Plus tard » takes
+  the focus away with its button, whoever came first, so it goes to the duck he
+  is again. The page never scrolls for it: the header may be far above.
 
   Asleep, or asked for less motion, he fades in and out: there is no duck in
   the header to fly from, or no flight wanted.
@@ -116,11 +118,14 @@
     if (!speaking) return;
     const hadFocus = panel?.contains(document.activeElement) ?? false;
     speaking = false;
+    const land = mascot?.declineInvitation();
     await fly('reverse');
-    mascot?.declineInvitation();
+    // A celebration or another page took him on the way: the focus is theirs.
+    if (!open) return;
+    land?.();
     if (!hadFocus) return;
     await tick();
-    laneDuck()?.focus();
+    laneDuck()?.focus({ preventScroll: true });
   }
 
   function onkeydown(event: KeyboardEvent): void {
