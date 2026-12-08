@@ -85,19 +85,21 @@ export const GREETING_DELAY_MS = 2000;
 export const BACK_FROM_STAGE_MS = 4000;
 /** How long he beams when he rejoices without a word (`rejoice`). */
 export const REJOICE_MS = 1600;
+/** Something he remembers having done, and what forgets it. */
+type Mark = { key: string; keptBy: 'tab' | 'browser' };
 /**
- * Marks a tab whose talent he already greeted: once per visit, not on every
- * page and not again on a reload. Per tab and per browser, which is what a
- * visit is; losing it (private window, blocked storage) only means one more
- * hello.
+ * He already greeted this talent: once per visit, not on every page and not
+ * again on a reload. Kept by the tab, which is what a visit is; losing it
+ * (private window, blocked storage) only means one more hello.
  */
-const GREETED_KEY = 'epiduck:greeted';
+const GREETED: Mark = { key: 'epiduck:greeted', keptBy: 'tab' };
 /**
- * Marks a tab where he already came to ask for feedback today, whatever the
- * event: a talent who answered « Plus tard » is not asked again by him that
- * day. Kept as the greeting is, and as harmless to lose.
+ * He already came to ask this talent for feedback today, whatever the event:
+ * answered « Plus tard », he does not ask again by himself that day. Kept by
+ * the browser, since a day outlasts a tab: Jump reopened in another one the
+ * same evening must not ask again.
  */
-const INVITED_KEY = 'epiduck:invited';
+const INVITED: Mark = { key: 'epiduck:invited', keptBy: 'browser' };
 
 /** A line he is saying in the header, drawn by `MascotBubble`. */
 export type SpokenLine = { text: string; id: number; mood: MascotMood };
@@ -190,8 +192,7 @@ export class MascotController {
   inviting = $state<'offered' | 'asked' | null>(null);
   /**
    * The talent called him back to his question and put it off again: he
-   * leaves it there, and a tap is a game again. Until the next full load, or
-   * until he comes back to it by himself, another day.
+   * leaves it there, and a tap is a game again, until the next full load.
    */
   #declined = $state(false);
   /** He holds a question a tap on him brings back (`openInvitation`). */
@@ -236,7 +237,7 @@ export class MascotController {
   /** An answer he says once he is up, on the water and free. */
   #pendingAnswer: { text: string; mood: MascotMood } | null = null;
   #expressionId = 0;
-  /** What this tab remembers of him, when its storage is refused. */
+  /** His marks, for when the browser refuses its storage. */
   #memory = new Map<string, string>();
   /** The arrival line, until it is said or a celebration takes its place. */
   #arrival: MascotCue | null = null;
@@ -420,8 +421,8 @@ export class MascotController {
    * like any other line.
    */
   arrive(): void {
-    if (this.#recalls(GREETED_KEY, this.#init.talentId)) return;
-    this.#remember(GREETED_KEY, this.#init.talentId);
+    if (this.#recalls(GREETED, this.#init.talentId)) return;
+    this.#remember(GREETED, this.#init.talentId);
     const cue = this.#init.arrival.find((c) => this.lineFor(c) !== null);
     if (!cue) return;
     this.#arrival = cue;
@@ -441,7 +442,7 @@ export class MascotController {
    * Hands back what withdraws the offer, for a page left before he came.
    */
   offerInvitation(): () => void {
-    if (!this.invitation || this.#recalls(INVITED_KEY, this.#invitedMark())) {
+    if (!this.invitation || this.#recalls(INVITED, this.#invitedMark())) {
       return () => {};
     }
     if (this.#arrival?.moment !== 'away') this.#dropArrival();
@@ -514,7 +515,7 @@ export class MascotController {
 
   #invite(how: 'offered' | 'asked'): void {
     this.withdrawInvitation();
-    this.#remember(INVITED_KEY, this.#invitedMark());
+    this.#remember(INVITED, this.#invitedMark());
     this.#releaseInvitation = this.enterStage();
     this.inviting = how;
   }
@@ -613,7 +614,7 @@ export class MascotController {
     clearTimeout(this.#arrivalTimer);
     this.#queue = this.#queue.filter((cue) => cue !== this.#arrival);
     this.#arrival = null;
-    this.#remember(GREETED_KEY, this.#init.talentId);
+    this.#remember(GREETED, this.#init.talentId);
   }
 
   /**
@@ -647,20 +648,20 @@ export class MascotController {
     this.#show(text, MASCOT_MOMENTS[cue.moment].mood);
   }
 
-  /** Whether this tab already holds `value` under `key`. */
-  #recalls(key: string, value: string): boolean {
-    if (this.#memory.get(key) === value) return true;
+  /** Whether `mark` was last left with `value`. */
+  #recalls(mark: Mark, value: string): boolean {
+    if (this.#memory.get(mark.key) === value) return true;
     try {
-      return sessionStorage.getItem(key) === value;
+      return storageOf(mark).getItem(mark.key) === value;
     } catch {
       return false;
     }
   }
 
-  #remember(key: string, value: string): void {
-    this.#memory.set(key, value);
+  #remember(mark: Mark, value: string): void {
+    this.#memory.set(mark.key, value);
     try {
-      sessionStorage.setItem(key, value);
+      storageOf(mark).setItem(mark.key, value);
     } catch {
       // Storage refused: he forgets at the next load, which is harmless.
     }
@@ -752,6 +753,11 @@ export class MascotController {
       this.#settle();
     }
   }
+}
+
+/** Where `mark` is kept. Throws where the browser refuses its storage. */
+function storageOf(mark: Mark): Storage {
+  return mark.keptBy === 'tab' ? sessionStorage : localStorage;
 }
 
 const KEY = Symbol('epiduck');

@@ -47,6 +47,19 @@ function duck(asleep = false) {
   });
 }
 
+/** An empty storage. */
+function storage() {
+  const kept = new Map<string, string>();
+  return {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  };
+}
+// Node only defines these from v25 on, so a test reading the runtime's would
+// pass on one machine and fail on CI's.
+const openTab = () => vi.stubGlobal('sessionStorage', storage());
+const openBrowser = () => vi.stubGlobal('localStorage', storage());
+
 /** Lets the refused request's catch run. */
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -290,14 +303,7 @@ describe('MascotController, the lines that wait their turn', () => {
 describe('MascotController, on arrival', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    // The tab's own storage, fresh for each test. Node only defines it from
-    // v25 on, so a test reading the runtime's would pass on one machine and
-    // fail on CI's.
-    const tab = new Map<string, string>();
-    vi.stubGlobal('sessionStorage', {
-      getItem: (key: string) => tab.get(key) ?? null,
-      setItem: (key: string, value: string) => void tab.set(key, value),
-    });
+    openTab();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -662,11 +668,8 @@ describe('MascotController, asked about a badge', () => {
 describe('MascotController, asking for feedback', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    const tab = new Map<string, string>();
-    vi.stubGlobal('sessionStorage', {
-      getItem: (key: string) => tab.get(key) ?? null,
-      setItem: (key: string, value: string) => void tab.set(key, value),
-    });
+    openBrowser();
+    openTab();
     putMascotToSleep.mockResolvedValue(undefined);
   });
   afterEach(() => {
@@ -704,7 +707,8 @@ describe('MascotController, asking for feedback', () => {
     expect(mascot.onStage).toBe(false);
     expect(mascot.bubble).toBeNull();
 
-    // Nor after a full load of the same tab.
+    // Nor after a full load, in a tab opened since.
+    openTab();
     for (const later of [mascot, owed()]) {
       later.offerInvitation();
       await after(GREETING_DELAY_MS);
