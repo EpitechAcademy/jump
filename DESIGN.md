@@ -940,7 +940,8 @@ landed: the event's name in an overline, his line, then « Donner mon avis » in
 margins on a phone. No veil, and only the bubble takes clicks: the page stays
 live under it, and it waits for an answer rather than timing out. There he bobs
 and blinks as in the header. Put off, he flies back, and a 24px « … » bubble
-over his back keeps the question at hand on every page, hidden while he speaks.
+over his back keeps the question at hand on every page, hidden while he speaks:
+a sign and not a button, since the whole of him is the target.
 Asleep or asked for less motion, he fades in and out instead of flying. After a
 celebration he swims in the header for 4 s before he flies down.
 

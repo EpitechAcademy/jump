@@ -188,6 +188,14 @@ export class MascotController {
    * called him back to it (`asked`), which is what may move their focus.
    */
   inviting = $state<'offered' | 'asked' | null>(null);
+  /**
+   * The talent called him back to his question and put it off again: he
+   * leaves it there, and a tap is a game again. Until the next full load, or
+   * until he comes back to it by himself, another day.
+   */
+  #declined = $state(false);
+  /** He holds a question a tap on him brings back (`openInvitation`). */
+  hasQuestion = $derived.by(() => this.invitation !== null && !this.#declined);
   /** He stops and turns to the talent while he speaks or beams. */
   facingTalent = $derived(this.#expression !== null && this.state === 'awake');
   /**
@@ -442,7 +450,7 @@ export class MascotController {
     return () => this.withdrawInvitation();
   }
 
-  /** The talent calls him back to his question, over whatever he was saying. */
+  /** The talent taps him while he holds a question: he comes and asks it. */
   openInvitation(): void {
     if (!this.invitation || this.onStage) return;
     this.#invite('asked');
@@ -459,6 +467,15 @@ export class MascotController {
     const release = this.#releaseInvitation;
     this.#releaseInvitation = null;
     release?.();
+  }
+
+  /**
+   * « Plus tard ». Said to a question he came with, it keeps it at hand; said
+   * to one the talent called for, it is dropped for the visit.
+   */
+  declineInvitation(): void {
+    if (this.inviting === 'asked') this.#declined = true;
+    this.postponeInvitation();
   }
 
   /**

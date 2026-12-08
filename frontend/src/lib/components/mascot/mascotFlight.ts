@@ -12,8 +12,8 @@ export const FLIGHT_MS = 650;
  * The header's duck, whose spot he flies from or to. Null on a page with no
  * header, and while he is asleep under the water.
  */
-export function laneDuck(): Element | null {
-  return document.querySelector('[data-mascot-lane-duck]');
+export function laneDuck(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-mascot-lane-duck]');
 }
 
 /**

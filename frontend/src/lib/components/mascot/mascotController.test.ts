@@ -715,6 +715,23 @@ describe('MascotController, asking for feedback', () => {
     expect(mascot.inviting).toBe('asked');
   });
 
+  it('drops for the visit a question called for and put off again', async () => {
+    const mascot = owed();
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    mascot.declineInvitation();
+    expect(mascot.hasQuestion).toBe(true);
+
+    // Leaving the page is no answer.
+    mascot.openInvitation();
+    mascot.postponeInvitation();
+    expect(mascot.hasQuestion).toBe(true);
+
+    mascot.openInvitation();
+    mascot.declineInvitation();
+    expect(mascot.hasQuestion).toBe(false);
+  });
+
   it('welcomes a talent back before he asks', async () => {
     const mascot = owed({ away: true });
     mascot.arrive();

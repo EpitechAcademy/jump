@@ -46,8 +46,11 @@
   The same duck, never a second one drawn elsewhere: his spot, his turn to
   the talent, his way up and his way back under are the lane's as ever.
 
-  Feedback the talent still owes (#566) shows as a small « … » bubble beside
-  him, on every page: it calls him back to his question (`MascotInvitation`).
+  Feedback the talent still owes (#566) shows as a small « … » bubble on his
+  back, on every page: while it is there, a tap on him brings his question
+  (`MascotInvitation`) rather than a game. The bubble is a sign, not a button
+  of its own: two targets on a duck this small, each with its own effect, had
+  the talent aim (QA, 08/12/2026).
 
   Less motion asked: he stays put, does not bob, hop, squash or follow the
   pointer, and his dives are fades. His bubble still fades in, and his joy is
@@ -65,7 +68,6 @@
   import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import Ellipsis from '@lucide/svelte/icons/ellipsis';
-  import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
   import { DURATION, fade } from '#lib/motion/index.ts';
   import { EASE_STANDARD_POINTS } from '#lib/motion/tokens.ts';
   import { DEFAULT_MASCOT_LOOK } from '#lib/domain/mascot.ts';
@@ -127,14 +129,14 @@
   let swimming = $derived(
     phase === 'awake' && !mascot?.facingTalent && !mascot?.onStage,
   );
-  // He still has feedback to ask for (#566): a small bubble beside him while
+  // He still has feedback to ask for (#566): a small bubble on his back while
   // he swims, not while he speaks, sleeps or is drawn elsewhere, nor on the
   // page where the talent is answering it.
   let question = $derived(
     swimming &&
       !mascot?.asleep &&
-      mascot?.invitation != null &&
-      page.url.pathname !== mascot.invitation.href,
+      mascot?.hasQuestion &&
+      page.url.pathname !== mascot.invitation?.href,
   );
   // Good news, said or not, lights his eyes up (#540).
   let eyes = $derived<DuckEyes>(
@@ -247,6 +249,7 @@
 
   function onPoke(): void {
     if (!mascot || phase !== 'awake') return;
+    if (question) return mascot.openInvitation();
     mascot.poke();
     if (squasher && !mascot.reducedMotion) {
       squasher.animate(
@@ -573,8 +576,12 @@
                       data-mascot-lane-duck
                       onclick={onPoke}
                       disabled={phase !== 'awake'}
-                      aria-label="Parler à {look.name}"
-                      class="pointer-events-auto block cursor-pointer rounded-full disabled:cursor-default"
+                      aria-label={question
+                        ? `${look.name} a une question pour toi`
+                        : `Parler à ${look.name}`}
+                      class="pointer-events-auto relative block cursor-pointer rounded-full disabled:cursor-default {question
+                        ? 'before:absolute before:-inset-x-2 before:-inset-y-1'
+                        : ''}"
                     >
                       {#if front}
                         <EpiDuck
@@ -602,37 +609,18 @@
         </div>
 
         {#if question}
-          <!-- A button of its own: a tap on him stays a game. Over his back,
-               the one corner of his box he leaves empty, so it never hides his
-               face nor reaches the controls beside the lane. -->
+          <!-- Over his back, the one corner of his box he leaves empty. A tap
+               on it goes through to him, whose button reaches under it. -->
           <div
             in:fade
             out:fade
-            class="pointer-events-auto absolute bottom-5 {facingLeft
-              ? '-right-1'
-              : '-left-1'}"
+            aria-hidden="true"
+            data-mascot-question
+            class="pointer-events-none absolute bottom-5 flex size-6 items-center justify-center rounded-full border-2 border-primary bg-card text-primary shadow-raised {facingLeft
+              ? '-right-1 rounded-bl-none'
+              : '-left-1 rounded-br-none'}"
           >
-            <Tooltip.Root>
-              <Tooltip.Trigger>
-                {#snippet child({ props })}
-                  <button
-                    {...props}
-                    type="button"
-                    data-mascot-question
-                    onclick={() => mascot.openInvitation()}
-                    aria-label="{look.name} a une question pour toi"
-                    class="flex size-6 cursor-pointer items-center justify-center rounded-full border-2 border-primary bg-card text-primary shadow-raised {facingLeft
-                      ? 'rounded-bl-none'
-                      : 'rounded-br-none'}"
-                  >
-                    <Ellipsis class="size-4" aria-hidden="true" />
-                  </button>
-                {/snippet}
-              </Tooltip.Trigger>
-              <Tooltip.Content side="bottom">
-                <p>{look.name} a une question pour toi</p>
-              </Tooltip.Content>
-            </Tooltip.Root>
+            <Ellipsis class="size-4" />
           </div>
         {/if}
 

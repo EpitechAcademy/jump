@@ -44,9 +44,18 @@ test('demande son avis au talent, attend, puis ne demande plus', async ({
   await callBack.click();
   const answer = question.getByRole('link', { name: 'Donner mon avis' });
   await expect(answer).toBeFocused();
+  // Called for and put off: he drops it, and a tap is a game again.
   await page.keyboard.press('Escape');
-  await expect(callBack).toBeFocused();
-  await callBack.click();
+  await expect(
+    page.getByRole('button', { name: 'Parler à EpiDuck' }),
+  ).toBeFocused();
+  await expect(callBack).toHaveCount(0);
+
+  // The next visit has it at hand again. The small bubble is not a target of
+  // its own: a tap where it is drawn reaches him.
+  await page.reload();
+  const sign = (await page.locator('[data-mascot-question]').boundingBox())!;
+  await page.mouse.click(sign.x + 4, sign.y + sign.height / 2);
   await answer.click();
 
   await expect(page.getByText("Qu'as-tu pensé de la journée ?")).toBeVisible();

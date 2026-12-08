@@ -10,18 +10,18 @@
   and only the bubble itself takes clicks.
 
   « Plus tard » and Escape send him back to the header, where a small bubble
-  beside him (`MascotLane`) calls him back. So does leaving the page: he asks
+  on him (`MascotLane`) says a tap calls him back. So does leaving the page: he asks
   where he was asked, and never follows a talent into a game.
 
   When he comes is the controller's (`offerInvitation`); this draws it. Mounted
-  once, in the talent layout, since the header's small bubble opens it on any
+  once, in the talent layout, since a tap on the header's duck opens it on any
   page.
 
   The event's name and the answers are the code's, the sentence the PO's
   (`feedbackInvite`): with no live line, the question can still be answered.
 
-  Focus moves only for a talent who called him back: their button went away
-  with him, so they land on the first answer, and back on that button after.
+  Focus moves only for a talent who called him back: the duck they pressed
+  went away, so they land on the first answer, and back on him after.
 
   Asleep, or asked for less motion, he fades in and out: there is no duck in
   the header to fly from, or no flight wanted.
@@ -117,10 +117,10 @@
     const hadFocus = panel?.contains(document.activeElement) ?? false;
     speaking = false;
     await fly('reverse');
-    mascot?.postponeInvitation();
+    mascot?.declineInvitation();
     if (!hadFocus) return;
     await tick();
-    document.querySelector<HTMLElement>('[data-mascot-question]')?.focus();
+    laneDuck()?.focus();
   }
 
   function onkeydown(event: KeyboardEvent): void {
