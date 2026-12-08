@@ -1473,8 +1473,8 @@ model Feedback_Form {
 
   allowsAuthenticatedAccess Boolean @default(true)
   allowsPublicAccess        Boolean @default(false)
-  // The form(s) the talent dashboard nudges past the feedback deadline. Replaces
-  // the old hardcoded STAGE_FORM_ID coupling.
+  // The talent's duck asks for this form (#566), about the last event they
+  // lived, until fourteen days after it (`eventToAskAbout`).
   dashboardNudge            Boolean @default(false)
 
   // Closing bot line emitted once the conversation ends (interpolated, e.g.

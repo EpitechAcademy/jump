@@ -12,12 +12,6 @@ import {
   getClosestEventForTalent,
   applyCallback,
 } from '#lib/server/services/minigameService.ts';
-import { pendingFeedbackForm } from '#lib/domain/feedback.ts';
-import {
-  feedbackParticipationWhere,
-  resolveEventNudgeForm,
-} from '#lib/server/feedbackForms.ts';
-import { buildPersonaIconUrl } from '#lib/domain/feedbackForms/schema.ts';
 import { loadHomeHero } from '#lib/server/services/talentHomeHero.ts';
 import { activitiesToDoCount } from '#lib/domain/workshops.ts';
 
@@ -60,64 +54,6 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
       ...workshops.activities,
     ]);
 
-    // Feedback banner: nudge about the event whose feedback form still awaits
-    // this talent's answer.
-    let pendingFeedback: Array<{
-      eventId: string;
-      formId: string;
-      personaIconUrl?: string;
-    }> = [];
-    // A talent can match several events with a form; feedback is owed after the
-    // event, so nudge about the most recently started one, not a DB-arbitrary
-    // one. Only events carrying a feedback form qualify, through the enrolments
-    // the form's own page accepts (`feedbackParticipationWhere`).
-    const feedbackParticipation = await prisma.participation.findFirst({
-      where: {
-        AND: [
-          feedbackParticipationWhere(studentId),
-          { event: { feedbackFormId: { not: null } } },
-        ],
-      },
-      orderBy: { event: { date: 'desc' } },
-      include: {
-        event: {
-          select: { date: true, feedbackFormId: true },
-        },
-      },
-    });
-    if (feedbackParticipation) {
-      // The nudge points at THIS event's form, so a talent is only ever reminded
-      // about the form their event actually uses. The resolver yields it only
-      // when it's a live nudge (published, answerable, nudge on).
-      const form = await resolveEventNudgeForm({
-        feedbackFormId: feedbackParticipation.event.feedbackFormId,
-      });
-      if (form) {
-        const existingSubs = await prisma.feedback_Submission.findMany({
-          where: {
-            talentId: studentId,
-            eventId: feedbackParticipation.eventId,
-          },
-          select: { formId: true },
-        });
-        const pending = pendingFeedbackForm(
-          feedbackParticipation.event.date,
-          new Date(),
-          [{ id: form.id, slug: form.slug }],
-          existingSubs.map((s) => s.formId),
-        );
-        if (pending) {
-          pendingFeedback = [
-            {
-              ...pending,
-              eventId: feedbackParticipation.eventId,
-              personaIconUrl: buildPersonaIconUrl(form.id, form.personaIconKey),
-            },
-          ];
-        }
-      }
-    }
-
     return {
       student: locals.talent,
       minigame,
@@ -134,7 +70,6 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
         locals.talentTimezone ?? 'Europe/Paris',
       ),
       note: home.note,
-      pendingFeedback,
     };
   } catch (err) {
     console.error('Error fetching camper dashboard data:', err);

@@ -23,6 +23,12 @@
  * also the visit's greeting: once he has been on stage, he does not come back
  * to say hello as well.
  *
+ * One thing he asks: what the talent thought of an event (#566). He leaves the
+ * header for it as he does for a celebration, so there is still one of him,
+ * and `MascotInvitation` draws him at the bottom of the screen until the
+ * talent answers. He comes of his own accord once a day, on the home
+ * (`offerInvitation`); after that the talent asks for it (`openInvitation`).
+ *
  * How the talent dressed him is his state too (`choice`, `look`): the settings
  * change it here, so every duck on screen wears a choice the moment it is
  * made, and the server is sent each change in the order it was made
@@ -35,6 +41,7 @@ import { prefersReducedMotion } from 'svelte/motion';
 import { toast } from 'svelte-sonner';
 import { LatestSaver } from '#lib/latestSaver.svelte.ts';
 import type { CollectedBadge } from '#lib/domain/badges.ts';
+import type { FeedbackInvitation } from '#lib/domain/feedback.ts';
 import { pickLine } from '#lib/domain/pickLine.ts';
 import { typeset } from '#lib/domain/typography.ts';
 import {
@@ -69,15 +76,30 @@ export const BUBBLE_MS = 5000;
 export const BETWEEN_LINES_MS = 600;
 /** How long after arrival he greets: the page settles first. */
 export const GREETING_DELAY_MS = 2000;
+/**
+ * How long he swims in the header between a celebration and his question. With
+ * none, he touched the header and left it at once: the middle of the screen,
+ * the header and its bottom corner in about a second, which read as a bounce
+ * (QA, 08/12/2026).
+ */
+export const BACK_FROM_STAGE_MS = 4000;
 /** How long he beams when he rejoices without a word (`rejoice`). */
 export const REJOICE_MS = 1600;
+/** Something he remembers having done, and what forgets it. */
+type Mark = { key: string; keptBy: 'tab' | 'browser' };
 /**
- * Marks a tab whose talent he already greeted: once per visit, not on every
- * page and not again on a reload. Per tab and per browser, which is what a
- * visit is; losing it (private window, blocked storage) only means one more
- * hello.
+ * He already greeted this talent: once per visit, not on every page and not
+ * again on a reload. Kept by the tab, which is what a visit is; losing it
+ * (private window, blocked storage) only means one more hello.
  */
-const GREETED_KEY = 'epiduck:greeted';
+const GREETED: Mark = { key: 'epiduck:greeted', keptBy: 'tab' };
+/**
+ * He already came to ask this talent for feedback today, whatever the event:
+ * answered « Plus tard », he does not ask again by himself that day. Kept by
+ * the browser, since a day outlasts a tab: Jump reopened in another one the
+ * same evening must not ask again.
+ */
+const INVITED: Mark = { key: 'epiduck:invited', keptBy: 'browser' };
 
 /** A line he is saying in the header, drawn by `MascotBubble`. */
 export type SpokenLine = { text: string; id: number; mood: MascotMood };
@@ -133,6 +155,8 @@ export type MascotControllerInit = {
    * says the first with a live line, once per visit.
    */
   arrival: MascotCue[];
+  /** The feedback the talent still owes, if any: read each time it matters. */
+  invitation: () => FeedbackInvitation | null;
   today: string;
 };
 
@@ -156,11 +180,23 @@ export class MascotController {
    */
   joy = $derived(this.#expression?.mood === 'joy' ? this.#expression.id : null);
   /**
-   * He is in the middle of the screen, drawn by a celebration (`enterStage`):
-   * the header's duck steps out of sight meanwhile, so there is never two of
-   * him.
+   * He is out of the header, drawn by a celebration in the middle of the
+   * screen or by his invitation at the bottom of it (`enterStage`): the
+   * header's duck steps out of sight meanwhile, so there is never two of him.
    */
   onStage = $state(false);
+  /**
+   * He is asking for feedback: he came by himself (`offered`), or the talent
+   * called him back to it (`asked`), which is what may move their focus.
+   */
+  inviting = $state<'offered' | 'asked' | null>(null);
+  /**
+   * The talent called him back to his question and put it off again: he
+   * leaves it there, and a tap is a game again, until the next full load.
+   */
+  #declined = $state(false);
+  /** He holds a question a tap on him brings back (`openInvitation`). */
+  hasQuestion = $derived.by(() => this.invitation !== null && !this.#declined);
   /** He stops and turns to the talent while he speaks or beams. */
   facingTalent = $derived(this.#expression !== null && this.state === 'awake');
   /**
@@ -201,12 +237,21 @@ export class MascotController {
   /** An answer he says once he is up, on the water and free. */
   #pendingAnswer: { text: string; mood: MascotMood } | null = null;
   #expressionId = 0;
-  #arrived = false;
+  /** His marks, for when the browser refuses its storage. */
+  #memory = new Map<string, string>();
   /** The arrival line, until it is said or a celebration takes its place. */
   #arrival: MascotCue | null = null;
   #arrivalTimer: ReturnType<typeof setTimeout> | undefined;
   /** The stage holding him, which alone may let him go (`enterStage`). */
   #stage: object | null = null;
+  /** Lets him go back to the header once his invitation is answered. */
+  #releaseInvitation: (() => void) | null = null;
+  /** Told « Plus tard », he is on his way back (`declineInvitation`). */
+  #leaving = false;
+  /** He means to ask, once his wait is over and he is free. */
+  #wantsToInvite = false;
+  /** The wait before he may ask (`#waitToInvite`), undefined once it is over. */
+  #inviteTimer: ReturnType<typeof setTimeout> | undefined;
   /** What his stage has taken already, by identity (`celebrateOnce`). */
   #celebrated = new Set<string>();
   #queue: MascotCue[] = [];
@@ -250,6 +295,11 @@ export class MascotController {
     return prefersReducedMotion.current;
   }
 
+  /** The feedback the talent still owes, if any. */
+  get invitation(): FeedbackInvitation | null {
+    return this.#init.invitation();
+  }
+
   /**
    * The talent tapped him: he answers, each tap with the next line, however
    * many in a row. Playing with him is what he is there for.
@@ -276,9 +326,11 @@ export class MascotController {
    * preference is never touched. On his way up, he says it once he is on the
    * water. On stage, the question goes unanswered: the stage is a
    * celebration with its own words, and nothing waits behind it, not even a
-   * question asked just before it began (`enterStage`).
+   * question asked just before it began (`enterStage`). Asking for feedback,
+   * he drops his question for the talent's.
    */
   explain(question: BadgeQuestion): void {
+    this.postponeInvitation();
     if (this.onStage) return;
     const answer = {
       text: this.badgeLineFor(question),
@@ -330,10 +382,12 @@ export class MascotController {
    * goodnight or good morning as he goes, and only if he goes: woken while
    * up to answer, or on his way up to, he stays where he is and the answer
    * stays his, never cut short by a good morning to a talent he is already
-   * facing.
+   * facing. Asking for feedback, he goes back to the header first: that is
+   * where he dives and comes up.
    */
   setAsleep(asleep: boolean): void {
     if (asleep === this.asleep) return;
+    this.postponeInvitation();
     this.asleep = asleep;
     if (!this.#sleepSaver.busy) this.#beforeSleepChange = this.state;
     if (this.#dispatch(asleep ? 'sleep' : 'wake')) {
@@ -369,12 +423,113 @@ export class MascotController {
    * like any other line.
    */
   arrive(): void {
-    if (this.#arrived || this.#arrivedThisVisit()) return;
-    this.#markArrived();
+    if (this.#recalls(GREETED, this.#init.talentId)) return;
+    this.#remember(GREETED, this.#init.talentId);
     const cue = this.#init.arrival.find((c) => this.lineFor(c) !== null);
     if (!cue) return;
     this.#arrival = cue;
     this.#arrivalTimer = setTimeout(() => this.react(cue), GREETING_DELAY_MS);
+  }
+
+  /**
+   * The home offers him the chance to ask for the feedback the talent owes:
+   * he comes once the page has settled and he is free, at most once a day.
+   * A celebration goes first, and a line already waiting too.
+   *
+   * It stands in for the visit's greeting, but for the welcome back, which he
+   * says before he asks: a talent away for weeks is welcomed, not handed a
+   * form. Asleep, he comes all the same and the sleep stays: the question is
+   * the team's, which he carries, not a whim of his.
+   *
+   * Hands back what withdraws the offer, for a page left before he came.
+   */
+  offerInvitation(): () => void {
+    if (!this.invitation || this.#recalls(INVITED, this.#invitedMark())) {
+      return () => {};
+    }
+    if (this.#arrival?.moment !== 'away') this.#dropArrival();
+    this.#wantsToInvite = true;
+    this.#waitToInvite(GREETING_DELAY_MS);
+    return () => this.withdrawInvitation();
+  }
+
+  /** The talent taps him while he holds a question: he comes and asks it. */
+  openInvitation(): void {
+    if (!this.invitation || this.onStage) return;
+    this.#invite('asked');
+  }
+
+  /**
+   * His question is put off or taken up: he goes back to the header, and does
+   * not ask again by himself today. Does nothing when he was not asking.
+   */
+  postponeInvitation(): void {
+    if (!this.inviting) return;
+    this.withdrawInvitation();
+    this.inviting = null;
+    const release = this.#releaseInvitation;
+    this.#releaseInvitation = null;
+    release?.();
+  }
+
+  /**
+   * « Plus tard ». Said to a question he came with, it keeps it at hand; said
+   * to one the talent called for, it is dropped for the visit.
+   *
+   * Heard at once, and hands back what puts him in the header again, for once
+   * he has flown there: a celebration that takes him on the way does not bring
+   * back a question already answered. Does nothing once he has left another
+   * way, even if he is asking again since.
+   */
+  declineInvitation(): () => void {
+    if (this.inviting === 'asked') this.#declined = true;
+    this.#leaving = true;
+    const release = this.#releaseInvitation;
+    return () => {
+      if (this.#releaseInvitation === release) this.postponeInvitation();
+    };
+  }
+
+  /**
+   * He no longer means to come and ask: the page he would have asked on is
+   * left. One he is already asking is put off instead (`postponeInvitation`).
+   */
+  withdrawInvitation(): void {
+    clearTimeout(this.#inviteTimer);
+    this.#inviteTimer = undefined;
+    this.#wantsToInvite = false;
+  }
+
+  /** He asks in `ms` at the earliest, in place of any wait under way. */
+  #waitToInvite(ms: number): void {
+    clearTimeout(this.#inviteTimer);
+    this.#inviteTimer = setTimeout(() => {
+      this.#inviteTimer = undefined;
+      this.#inviteIfFree();
+    }, ms);
+  }
+
+  #invitedMark(): string {
+    return `${this.#init.talentId}:${this.#init.today}`;
+  }
+
+  /**
+   * He asks if he meant to and nothing holds him: where the talent left him,
+   * on the water, or under it when he sleeps.
+   */
+  #inviteIfFree(): void {
+    if (!this.#wantsToInvite || this.#inviteTimer || !this.invitation) return;
+    if (this.#expression || this.onStage) return;
+    if (this.state !== (this.asleep ? 'under' : 'awake')) return;
+    this.#invite('offered');
+  }
+
+  #invite(how: 'offered' | 'asked'): void {
+    this.withdrawInvitation();
+    this.#remember(INVITED, this.#invitedMark());
+    this.#releaseInvitation = this.enterStage();
+    this.#leaving = false;
+    this.inviting = how;
   }
 
   /**
@@ -430,8 +585,8 @@ export class MascotController {
   }
 
   /**
-   * A celebration takes him: the header's duck steps out of sight, and what
-   * he was saying there waits until he is back. The celebration is the
+   * A celebration, or his invitation, takes him: the header's duck steps out
+   * of sight, and what he was saying there waits until he is back. The celebration is the
    * visit's greeting: an arrival line not yet said is dropped, and none is
    * said on a later page of the visit. Coming back from a party to say hello
    * read as a duck who had not been there.
@@ -439,19 +594,21 @@ export class MascotController {
    * Hands back what lets him go, which only the stage holding him can do, and
    * only once: a stage that took him over from another (the talent navigated
    * mid-celebration onto a page with its own) keeps him until it is done,
-   * whenever the page left behind lets go.
+   * whenever the page left behind lets go. A celebration that takes him from
+   * his invitation suspends it: he comes back to it afterwards, once he has
+   * swum a little (`BACK_FROM_STAGE_MS`), unless he was told « Plus tard ».
    */
   enterStage(): () => void {
+    if (this.inviting) {
+      this.inviting = null;
+      this.#releaseInvitation = null;
+      this.#wantsToInvite = !this.#leaving;
+    }
     const stage = {};
     this.#stage = stage;
     this.onStage = true;
     clearTimeout(this.#nextTimer);
-    clearTimeout(this.#arrivalTimer);
-    if (this.#arrival) {
-      this.#queue = this.#queue.filter((cue) => cue !== this.#arrival);
-      this.#arrival = null;
-    }
-    this.#markArrived();
+    this.#dropArrival();
     this.#quiet();
     // A question he was on his way up to answer goes unanswered (`explain`).
     this.#pendingAnswer = null;
@@ -459,29 +616,43 @@ export class MascotController {
       if (this.#stage !== stage) return;
       this.#stage = null;
       this.onStage = false;
+      if (this.#wantsToInvite) this.#waitToInvite(BACK_FROM_STAGE_MS);
       this.#settle();
     };
   }
 
+  /** No greeting is said this visit, not even one already waiting. */
+  #dropArrival(): void {
+    clearTimeout(this.#arrivalTimer);
+    this.#queue = this.#queue.filter((cue) => cue !== this.#arrival);
+    this.#arrival = null;
+    this.#remember(GREETED, this.#init.talentId);
+  }
+
   /**
-   * He is free, on the water with nothing to show: back under if that is what
+   * He is free, with nothing to show. On the water: back under if that is what
    * the talent chose (he was only up to answer them), on to the next queued
-   * line otherwise. Every end of what held him comes here, so none of them
-   * can leave him up with the sleep button pressed.
+   * line otherwise. Under it: on to the question he meant to ask, if any.
+   * Every end of what held him comes here, so none of them can leave him up
+   * with the sleep button pressed.
    */
   #settle(): void {
+    if (this.state === 'under') return this.#inviteIfFree();
     if (this.#expression || this.onStage || this.state !== 'awake') return;
     if (this.asleep) this.#dispatch('sleep');
     else this.#next();
   }
 
-  /** The next queued line, once he is on the water, free and in sight. */
+  /**
+   * The next queued line, once he is on the water, free and in sight, or the
+   * question he meant to ask once none is left.
+   */
   #next(): void {
     if (this.#expression || this.onStage) return;
     if (this.state !== 'awake') return;
     clearTimeout(this.#nextTimer);
     const cue = this.#queue.shift();
-    if (!cue) return;
+    if (!cue) return this.#inviteIfFree();
     if (cue === this.#arrival) this.#arrival = null;
     const text = this.lineFor(cue);
     // A moment with no line is silence: on to the next one.
@@ -489,20 +660,22 @@ export class MascotController {
     this.#show(text, MASCOT_MOMENTS[cue.moment].mood);
   }
 
-  #arrivedThisVisit(): boolean {
+  /** Whether `mark` was last left with `value`. */
+  #recalls(mark: Mark, value: string): boolean {
+    if (this.#memory.get(mark.key) === value) return true;
     try {
-      return sessionStorage.getItem(GREETED_KEY) === this.#init.talentId;
+      return storageOf(mark).getItem(mark.key) === value;
     } catch {
       return false;
     }
   }
 
-  #markArrived(): void {
-    this.#arrived = true;
+  #remember(mark: Mark, value: string): void {
+    this.#memory.set(mark.key, value);
     try {
-      sessionStorage.setItem(GREETED_KEY, this.#init.talentId);
+      storageOf(mark).setItem(mark.key, value);
     } catch {
-      // Storage refused: the next load greets again, which is harmless.
+      // Storage refused: he forgets at the next load, which is harmless.
     }
   }
 
@@ -589,8 +762,14 @@ export class MascotController {
     } else if (next === 'under') {
       // Asleep: the goodnight leaves with him.
       this.#quiet();
+      this.#settle();
     }
   }
+}
+
+/** Where `mark` is kept. Throws where the browser refuses its storage. */
+function storageOf(mark: Mark): Storage {
+  return mark.keptBy === 'tab' ? sessionStorage : localStorage;
 }
 
 const KEY = Symbol('epiduck');

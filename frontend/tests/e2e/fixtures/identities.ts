@@ -67,11 +67,16 @@ export const E2E = {
   upcomingEventName: 'Coding Club E2E',
   /**
    * A published feedback form with one free-text question, open to a signed-in
-   * talent. No event names it: the page and its command read the form by slug
-   * and the participation by event, so `talentReady` reaches it on `eventId`.
+   * talent. The page and its command read the form by slug and the
+   * participation by event, so `talentReady` reaches it on `eventId`, which
+   * does not name it: only `askedEventId` does, so the duck asks for it of
+   * `talentAsked` alone.
    */
   feedbackFormId: 'e2e-feedback-form',
   feedbackFormSlug: 'e2e-feedback',
+  /** A club two days ago, whose feedback is asked for. */
+  askedEventId: 'e2e-event-asked',
+  askedEventName: 'Club à raconter E2E',
 
   /**
    * An event whose only section is Inscrits, ten days out, with three talents
@@ -139,6 +144,18 @@ export const E2E = {
     email: `talent-badged${E2E_DOMAIN}`,
     nom: 'BADGETEST',
     prenom: 'Mila',
+  },
+  /**
+   * Onboarded like `talentIdle` and expected at the same session, after a club
+   * whose feedback they owe (#566). Their own talent, so no other spec opens a
+   * page with the duck asking over it.
+   */
+  talentAsked: {
+    userId: 'e2e-user-talent-asked',
+    talentId: 'e2e-talent-asked',
+    email: `talent-asked${E2E_DOMAIN}`,
+    nom: 'ASKTEST',
+    prenom: 'Sacha',
   },
   /**
    * The badges `talentBadged` holds, in the collection's order, the last of
@@ -232,6 +249,7 @@ export const E2E_ACCOUNTS = [
   E2E.talentReady,
   E2E.talentIdle,
   E2E.talentBadged,
+  E2E.talentAsked,
   E2E.talentInvited,
   E2E.talentGeneric,
   E2E.talentFresh,

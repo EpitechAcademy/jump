@@ -8,6 +8,7 @@
     MascotController,
     provideMascot,
   } from '#lib/components/mascot/mascotController.svelte.ts';
+  import MascotInvitation from '#lib/components/mascot/MascotInvitation.svelte';
   import { mascotChoiceOf } from '#lib/domain/mascot.ts';
 
   let { data, children } = $props();
@@ -31,6 +32,7 @@
         voice: () => data.mascot?.voice ?? first.voice,
         tokens: () => ({ prenom: data.talent?.prenom ?? '' }),
         arrival: first.arrival,
+        invitation: () => data.mascot?.invitation ?? null,
         today: first.today,
       });
     });
@@ -48,6 +50,7 @@
   <BitsConfig defaultPortalTo=".camper-layout">
     <TalentImpersonationBanner />
     {@render children()}
+    <MascotInvitation />
   </BitsConfig>
 </div>
 

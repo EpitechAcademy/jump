@@ -620,6 +620,7 @@ export async function seedE2eData(): Promise<void> {
       title: 'Feedback E2E',
       status: 'published',
       allowsAuthenticatedAccess: true,
+      dashboardNudge: true,
       questions: {
         create: {
           key: 'avis',
@@ -627,6 +628,63 @@ export async function seedE2eData(): Promise<void> {
           prompt: "Qu'as-tu pensé de la journée ?",
           type: 'textarea',
           required: true,
+        },
+      },
+    },
+  });
+
+  // Two days ago and asked about, for a talent who already has a next session:
+  // the one to come must not hide the one they lived (#566).
+  await prisma.event.create({
+    data: {
+      id: E2E.askedEventId,
+      titre: 'E2E-Raconter',
+      publicName: E2E.askedEventName,
+      cohortNoun: 'participant',
+      ...campusDay(-2),
+      campusId: E2E.campusId,
+      devActivatedAt: now,
+      modules: { create: { moduleKey: EVENT_MODULES.INSCRITS } },
+      feedbackFormId: E2E.feedbackFormId,
+    },
+  });
+  await prisma.bauth_user.create({
+    data: {
+      id: E2E.talentAsked.userId,
+      email: E2E.talentAsked.email,
+      emailVerified: true,
+      role: 'student',
+      name: `${E2E.talentAsked.prenom} ${E2E.talentAsked.nom}`,
+      talent: {
+        create: {
+          id: E2E.talentAsked.talentId,
+          nom: E2E.talentAsked.nom,
+          prenom: E2E.talentAsked.prenom,
+          niveau: 'Terminale',
+          ...dossierComplete,
+          charterAcceptedAt: now,
+          welcomeSeenAt: now,
+          onboardingSchoolYear: schoolYear,
+          parentEmail: `parent-asked${E2E_DOMAIN}`,
+          parentRulesSignedAt: now,
+          imageRightsDecision: 'accepted',
+          imageRightsDecidedAt: now,
+          onboardingRecords: {
+            create: {
+              schoolYear,
+              ...dossierComplete,
+              parentRulesSignedAt: now,
+              imageRightsDecision: 'accepted',
+              imageRightsDecidedAt: now,
+            },
+          },
+          participations: {
+            create: [E2E.askedEventId, E2E.upcomingEventId].map((eventId) => ({
+              eventId,
+              campusId: E2E.campusId,
+              sfMemberStatus: 'READY',
+            })),
+          },
         },
       },
     },

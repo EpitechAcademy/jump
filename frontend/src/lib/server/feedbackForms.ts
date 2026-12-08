@@ -68,31 +68,15 @@ export type EventFormRef = {
 };
 
 /**
- * The `findUnique` selector for the form an event uses: its explicit
- * `feedbackFormId`, or `null` when the event names no form. Returning null lets
- * the resolvers below short-circuit to "no form" without a query. Single-sourced
- * here so the graph and nudge resolvers can't drift on which form they pick.
- */
-function eventFormWhere(
-  event: EventFormRef,
-): Prisma.Feedback_FormWhereUniqueInput | null {
-  return event.feedbackFormId ? { id: event.feedbackFormId } : null;
-}
-
-/**
- * The feedback form an event uses (full question graph), or null if it resolves
- * to no form. Callers that only need scalar metadata should prefer a narrower
- * resolver (e.g. {@link resolveEventNudgeForm}) rather than load the graph.
+ * The feedback form an event uses (full question graph): its explicit
+ * `feedbackFormId`, or null, without a query, when the event names none.
  */
 function resolveEventForm(
   event: EventFormRef,
 ): Promise<FeedbackFormGraph | null> {
-  const where = eventFormWhere(event);
-  if (!where) return Promise.resolve(null);
-  return prisma.feedback_Form.findUnique({
-    where,
-    include: FORM_GRAPH_INCLUDE,
-  });
+  return event.feedbackFormId
+    ? getFormGraphById(event.feedbackFormId)
+    : Promise.resolve(null);
 }
 
 /**
@@ -113,50 +97,12 @@ export async function resolvePublishedEventForm(
     : null;
 }
 
-/** The scalar fields the dashboard feedback banner needs (no question graph). */
-const NUDGE_FORM_SELECT = {
-  id: true,
-  slug: true,
-  status: true,
-  allowsAuthenticatedAccess: true,
-  dashboardNudge: true,
-  personaIconKey: true,
-} satisfies Prisma.Feedback_FormSelect;
-
-export type EventNudgeForm = Prisma.Feedback_FormGetPayload<{
-  select: typeof NUDGE_FORM_SELECT;
-}>;
-
-/**
- * The dashboard-nudge form an event's talent still gets reminded about. Resolved
- * like {@link resolveEventForm} (the event's `feedbackFormId`) but selecting only
- * the banner's scalar fields, not the full question graph the talent home never
- * reads. Returns null unless the form is a *live nudge*: published,
- * talent-answerable, and with the dashboard nudge on, so the banner can never
- * 404 on click or nag for a form staff didn't relance.
- */
-export async function resolveEventNudgeForm(
-  event: EventFormRef,
-): Promise<EventNudgeForm | null> {
-  const where = eventFormWhere(event);
-  if (!where) return null;
-  const form = await prisma.feedback_Form.findUnique({
-    where,
-    select: NUDGE_FORM_SELECT,
-  });
-  return form &&
-    form.status === 'published' &&
-    form.allowsAuthenticatedAccess &&
-    form.dashboardNudge
-    ? form
-    : null;
-}
-
 /**
  * The enrolments through which a talent answers an event's feedback form, or is
  * reminded to: shown in the dev space, on an event an admin activated (#516).
- * One rule for the home's nudge, the form's page and its submission, so the
- * banner never leads to a page that refuses, nor the page to a POST that does.
+ * One rule for the duck's invitation (`loadFeedbackInvitation`), the form's page
+ * and its submission, so he never leads to a page that refuses, nor the page to
+ * a POST that does.
  * The bilan reads answers on the shown cohort only (`shownCohortOf`), so an
  * answer through any other enrolment would be collected and never read.
  */

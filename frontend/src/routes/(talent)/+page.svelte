@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { PageData } from './$types';
   import { dev } from '$app/env';
   import { enhance } from '$app/forms';
   import { refreshAll } from '$app/navigation';
   import { enter, stagger } from '#lib/motion/index.ts';
-  import FeedbackBanner from '#lib/components/feedback/FeedbackBanner.svelte';
   import NewsCard from '#lib/components/talent/NewsCard.svelte';
   import XpCard from '#lib/components/talent/XpCard.svelte';
   import TalentHomeHero from '#lib/components/talent/TalentHomeHero.svelte';
@@ -14,12 +14,19 @@
   import MascotStage from '#lib/components/mascot/MascotStage.svelte';
   import { cn } from '#lib/utils.ts';
   import { useMascot } from '#lib/components/mascot/mascotController.svelte.ts';
-  import { DEFAULT_MASCOT_LOOK } from '#lib/domain/mascot.ts';
 
   let { data }: { data: PageData } = $props();
 
   let student = $derived(data.student);
   const mascot = useMascot();
+
+  // The home is where the duck asks for the feedback the talent owes (#566).
+  // Keyed on the form's address: a revalidation hands back the same question
+  // as a new object, and offering it again would start his wait over.
+  let feedbackHref = $derived(mascot()?.invitation?.href);
+  $effect(() => {
+    if (feedbackHref) return untrack(() => mascot()?.offerInvitation());
+  });
 
   // The one thing the blue hero suggests doing now, with the talent's own
   // enrolment reflected in it (« Tu es inscrit », « En ce moment »), or null
@@ -91,17 +98,6 @@
   <h1 class="sr-only">Accueil</h1>
 
   <div class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:py-8">
-    {#each data.pendingFeedback as pf (pf.formId)}
-      <div class="mb-4">
-        <FeedbackBanner
-          eventId={pf.eventId}
-          formId={pf.formId}
-          personaIconUrl={pf.personaIconUrl}
-          mascot={mascot()?.look ?? DEFAULT_MASCOT_LOOK}
-        />
-      </div>
-    {/each}
-
     {#snippet dailyTraining()}
       {#if training}
         <div class="max-lg:order-3">

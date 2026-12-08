@@ -3,13 +3,18 @@ import { prisma } from '#lib/server/db.ts';
 import { shownEnrolmentWhere } from '#lib/domain/eventReadiness.ts';
 import { dbDateToKey } from '#lib/domain/eventPresence.ts';
 import { toDateKey } from '#lib/domain/planningTime.ts';
+import { FEEDBACK_INVITATION_KEY } from '#lib/domain/feedback.ts';
 import { arrivalCues } from '#lib/domain/mascot.ts';
+import { loadFeedbackInvitation } from '#lib/server/talent/feedbackInvitation.ts';
 import {
   loadEventDays,
   loadMascotVoice,
 } from '#lib/server/services/mascotService.ts';
 
-export const load: LayoutServerLoad = async ({ locals }) => {
+export const load: LayoutServerLoad = async ({ locals, depends }) => {
+  // What the duck still has to ask for: the feedback page reloads it once the
+  // talent has answered.
+  depends(FEEDBACK_INVITATION_KEY);
   // Planning is data-driven (no campus flag): the talent has a calendar iff at
   // least one of their events carries a real schedule (≥1 non-orga time slot),
   // among the enrolments the dev space shows on events an admin activated, as
@@ -40,7 +45,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
  * may say today, and what he says on arrival (#540): a hello, a welcome back
  * when the previous visit is weeks old, or the day's milestone of the run of
  * days, read off the visit days the streak keeps, then an event today or
- * tomorrow.
+ * tomorrow. And the feedback he is to ask for (#566).
  */
 async function mascotFor(
   talent: NonNullable<App.Locals['talent']>,
@@ -49,9 +54,10 @@ async function mascotFor(
   const now = new Date();
   const today = toDateKey(now, locals.talentTimezone ?? 'Europe/Paris');
   const dayOf = (day: Date | null) => (day ? dbDateToKey(day) : null);
-  const [voice, events] = await Promise.all([
+  const [voice, events, invitation] = await Promise.all([
     loadMascotVoice(today),
     loadEventDays(talent.id, now),
+    loadFeedbackInvitation(talent.id, now),
   ]);
   return {
     voice,
@@ -64,6 +70,7 @@ async function mascotFor(
       today,
       events,
     }),
+    invitation,
     today,
   };
 }

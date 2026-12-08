@@ -86,6 +86,7 @@
   } from '#lib/domain/celebrations.ts';
   import EpiDuck, { STAGE_ATLAS_URL } from './EpiDuck.svelte';
   import MascotBubble from './MascotBubble.svelte';
+  import { FLIGHT_MS, laneDuck, onto } from './mascotFlight';
   import { EPIDEX_TITLE, newBadgesHeading } from '#lib/domain/badges.ts';
   import StageBadges, {
     BADGE_GHOST_MS,
@@ -123,7 +124,6 @@
   const XP_LINE_MS = 2800;
   const LEVEL_LINE_MS = 3600;
   const BADGE_LINE_MS = 3600;
-  const LANDING_MS = 650;
   /** Lets the page settle before the first beat. */
   const SETTLE_MS = 300;
 
@@ -412,30 +412,15 @@
   /**
    * Back to the header: the stage fades away around him while he flies and
    * shrinks onto the spot of the header's duck, which then shows again.
-   * Measured now, since the header's swam on meanwhile.
-   *
-   * He scales from the middle of his feet (`origin-bottom`), so that is the
-   * point carried onto the header duck's: a translation measured between the
-   * two top-left corners, applied to a duck shrinking towards his feet, left
-   * him short of the header, shrunk in the middle of the screen.
    */
   async function land(): Promise<void> {
     line = null;
     landing = true;
-    const target = document.querySelector('[data-mascot-lane-duck]');
+    const target = laneDuck();
     if (!duck || !target || prefersReducedMotion.current) return;
-    const from = duck.getBoundingClientRect();
-    const to = target.getBoundingClientRect();
-    const dx = to.left + to.width / 2 - (from.left + from.width / 2);
-    const dy = to.bottom - from.bottom;
     await duck.animate(
-      [
-        { transform: 'translate(0, 0) scale(1)' },
-        {
-          transform: `translate(${dx}px, ${dy}px) scale(${to.height / from.height})`,
-        },
-      ],
-      { duration: LANDING_MS, easing: 'ease-in-out', fill: 'forwards' },
+      [{ transform: 'none' }, { transform: onto(duck, target) }],
+      { duration: FLIGHT_MS, easing: 'ease-in-out', fill: 'forwards' },
     ).finished;
   }
 

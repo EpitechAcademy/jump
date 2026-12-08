@@ -932,6 +932,19 @@ away around him (320 ms) while he flies and shrinks back onto his spot in the
 header (650 ms), where his header self has waited still, so there is never two
 of him. It is rare on purpose: XP, a level and a badge.
 
+**His invitation is the one thing he asks** (#566): an event's feedback. He
+flies from the header to the bottom right of the screen (the stage's flight
+back, 650 ms, reversed), 96px tall, and his bubble opens above him once he has
+landed: the event's name in an overline, his line, then « Donner mon avis » in
+`default` and « Plus tard » in `ghost`. 336px wide, the screen's width less its
+margins on a phone. No veil, and only the bubble takes clicks: the page stays
+live under it, and it waits for an answer rather than timing out. There he bobs
+and blinks as in the header. Put off, he flies back, and a 24px « … » bubble
+over his back keeps the question at hand on every page, hidden while he speaks:
+a sign and not a button, since the whole of him is the target.
+Asleep or asked for less motion, he fades in and out instead of flying. After a
+celebration he swims in the header for 4 s before he flies down.
+
 **His bubble is a speech bubble** (`MascotBubble`): the card's surface with a
 2px `primary` outline and a tail pointing at him, his words in the mono face,
 bold, in `primary`. One shape wherever he speaks, so the words read as his and
@@ -946,9 +959,9 @@ fades. His joy stays in his eyes. His bubble fades in like any other entrance;
 on his stage there is no confetti, no count-up, no sticker landing, light or
 ring, no look up and no flight back, and what appears fades.
 
-**Where he is drawn**: the talent header, his stage, the welcome screen (where
-he comes out of the water to introduce himself) and a successful check-in, the
-talent's « Mon EpiDuck » card, and the avatar of a questionnaire that names no
+**Where he is drawn**: the talent header, his stage, his invitation, the
+welcome screen (where he comes out of the water to introduce himself) and a
+successful check-in, the talent's « Mon EpiDuck » card, and the avatar of a questionnaire that names no
 persona of its own. Never in the staff or parent spaces, whose headers do not
 carry him.
 

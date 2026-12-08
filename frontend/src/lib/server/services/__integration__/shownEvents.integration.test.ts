@@ -133,7 +133,7 @@ describe('events a talent is shown (integration)', () => {
 
   it('offers no planning when the only planned event is not activated', async () => {
     const layout = (locals: object) =>
-      loadTalentLayout({ locals } as unknown as Parameters<
+      loadTalentLayout({ locals, depends: () => {} } as unknown as Parameters<
         typeof loadTalentLayout
       >[0]) as Promise<{ hasPlannedEvents: boolean }>;
     expect((await layout({ talent: talent() })).hasPlannedEvents).toBe(true);
