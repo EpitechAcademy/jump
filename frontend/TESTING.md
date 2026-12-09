@@ -122,10 +122,13 @@ describe('validateAge', () => {
   du fichier) ; `afterEach` convient quand chaque test crée les siennes. Ce qui
   n'est pas négociable, c'est le scope : un `deleteMany` par préfixe de nom
   supprimerait les fixtures d'un autre fichier.
-- **Ne pas compter sur l'isolation entre fichiers pour l'ordre.** Le projet
-  `integration` tourne un fichier à la fois (`fileParallelism: false` dans
-  `vitest.config.ts`), parce que plusieurs suites lisent un agrégat plus large que
-  leur propre fixture.
+- **Un fichier voit sa base seul, le temps qu'il tourne.** Le projet
+  `integration` lance les fichiers en parallèle, quatre workers, et chaque worker
+  a sa propre base, clonée de celle de la suite au début du run
+  (`__integration__/workerDatabases.ts`). Dans un worker, les fichiers passent
+  l'un après l'autre. Un agrégat à l'échelle de la plateforme reste donc
+  lisible, mais il peut inclure ce qu'un fichier précédent du même worker a
+  oublié de nettoyer : la règle du dessus reste la défense, pas le clone.
 
 **Exemple** (la forme réelle des suites de ce repo) :
 
@@ -502,6 +505,15 @@ Le script dérive le nom de la base : `jump_test` dans le checkout principal,
 `jump_test_<nom-du-worktree>` ailleurs, plus un suffixe `_e2e` pour la suite
 Playwright. Un seul conteneur, plusieurs bases.
 
+La base de la suite d'intégration sert ensuite de **modèle** : vitest la clone
+une fois par worker (`<base>_w1` à `<base>_w4`, `CREATE DATABASE … TEMPLATE`),
+et chaque worker écrit dans la sienne. C'est ce qui laisse les fichiers tourner
+en parallèle alors que plusieurs suites suppriment une table entière ou
+comptent à l'échelle de la plateforme : deux fichiers ne partagent jamais une
+base au même moment. Les clones sont refaits à chaque run et gardés après :
+après un rouge, la base du fichier qui a échoué est encore là pour être lue. Le
+modèle, lui, ne reçoit plus que les migrations.
+
 Il dérive **aussi le port** du serveur E2E, du même discriminant, et exporte le
 `ORIGIN` qui va avec (BetterAuth le lit comme base URL). C'est la même isolation
 un cran plus haut, et il manquait : le port était écrit en dur dans
@@ -544,14 +556,14 @@ Deux détails qui trompent, et que le script gère à votre place :
 
 ### Fichiers de configuration
 
-| Fichier                         | Rôle                                                                                                                                                                                                                                                                                     |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vitest.config.ts`              | Deux projets : **unit** (les `*.test.ts` de `src/`, sans base) et **integration** (les `__integration__/*.integration.test.ts`, un fichier à la fois), sur la config de `vite.config.ts`, qui lui donne son propre `.svelte-kit-test/` pour ne pas écrire dans celui d'un serveur vivant |
-| `playwright.config.ts`          | Le projet `setup` (graine + sessions) et le projet `chromium` qui en dépend. Le `webServer` **build et lève le serveur de prod**, avec la même commande en local et en CI, et ne réutilise jamais un serveur qu'il n'a pas démarré                                                       |
-| `scripts/with-test-db.sh`       | Le provisionnement, et tout ce qui doit différer d'un worktree à l'autre : conteneur, base, port + `ORIGIN`, migrations. Trois consommateurs (`test:integration`, `test:e2e`, la CI)                                                                                                     |
-| `scripts/check-schema-drift.sh` | Compare `schema.prisma` à la base que `migrate deploy` vient de construire                                                                                                                                                                                                               |
-| `docker-compose.test.yml`       | Le Postgres jetable du port `5434`. Ne rien y créer à la main : le script s'en charge                                                                                                                                                                                                    |
-| `.env.test.defaults`            | Versionné, et chargé tel quel par le wrapper : l'environnement des suites (secrets jetables). Rien à copier. Pas de `DATABASE_URL`, `PORT` ni `ORIGIN`, voir plus haut. `.env.test` (gitignoré) ne sert qu'à surcharger une clé en local                                                 |
+| Fichier                         | Rôle                                                                                                                                                                                                                                                                                          |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vitest.config.ts`              | Deux projets : **unit** (les `*.test.ts` de `src/`, sans base) et **integration** (les `__integration__/*.integration.test.ts`, un worker par base clonée), sur la config de `vite.config.ts`, qui lui donne son propre `.svelte-kit-test/` pour ne pas écrire dans celui d'un serveur vivant |
+| `playwright.config.ts`          | Le projet `setup` (graine + sessions) et le projet `chromium` qui en dépend. Le `webServer` **build et lève le serveur de prod**, avec la même commande en local et en CI, et ne réutilise jamais un serveur qu'il n'a pas démarré                                                            |
+| `scripts/with-test-db.sh`       | Le provisionnement, et tout ce qui doit différer d'un worktree à l'autre : conteneur, base, port + `ORIGIN`, migrations. Trois consommateurs (`test:integration`, `test:e2e`, la CI)                                                                                                          |
+| `scripts/check-schema-drift.sh` | Compare `schema.prisma` à la base que `migrate deploy` vient de construire                                                                                                                                                                                                                    |
+| `docker-compose.test.yml`       | Le Postgres jetable du port `5434`. Ne rien y créer à la main : le script s'en charge                                                                                                                                                                                                         |
+| `.env.test.defaults`            | Versionné, et chargé tel quel par le wrapper : l'environnement des suites (secrets jetables). Rien à copier. Pas de `DATABASE_URL`, `PORT` ni `ORIGIN`, voir plus haut. `.env.test` (gitignoré) ne sert qu'à surcharger une clé en local                                                      |
 
 ---
 
