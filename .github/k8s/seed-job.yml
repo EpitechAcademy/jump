@@ -25,6 +25,18 @@ spec:
       restartPolicy: Never
       imagePullSecrets:
         - name: eliotamn-github
+      # The schema first, from the same image: the generator writes against the
+      # migrations of the commit it was built from, and it no longer waits for
+      # the app's pod to apply them (docker-build.yml, `seed`). The app's CMD
+      # runs the same `migrate deploy`, and whichever comes second finds
+      # nothing to apply.
+      initContainers:
+        - name: migrate
+          image: ${SEED_IMAGE}
+          command: ["bunx", "prisma", "migrate", "deploy"]
+          envFrom:
+            - secretRef:
+                name: jump-sk-secret
       containers:
         - name: seeder
           # A digest, so the default pull policy is the right one: the
