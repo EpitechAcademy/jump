@@ -43,8 +43,34 @@ export type CalendarEventInput = {
 /** The colour an event is painted with, and the ink its day numbers take. */
 export type CalendarFill = { color: string; ink: FillInk } | null;
 
+/**
+ * Which event takes a day several share.
+ *
+ * `longest` is the 2027 mockup's rule, whose own events never overlapped: the
+ * longest takes the day and the others are a dot in its corner, so a stage of
+ * five weeks hides every event held during it. `shortest` turns it over: the
+ * shortest takes the day, laid on the band of the longer one, which shows on
+ * its other days, so a day is one event and a dot is only an event no day
+ * shows.
+ */
+export type CalendarPaint = 'longest' | 'shortest';
+
+/**
+ * What decides how strongly an event's band is filled.
+ *
+ * `duration` lightens a band of more than a week, whose surface would
+ * otherwise outweigh every one-day event of the month. `enrolments` ranks the
+ * year's events by the enrolments the dev space shows and fills them by
+ * third.
+ */
+export type CalendarWeighting = 'none' | 'duration' | 'enrolments';
+
+/** How strongly a band is filled: 3 is the category's full colour. */
+export type BandWeight = 1 | 2 | 3;
+
 export type CalendarEvent = CalendarEventInput & {
   fill: CalendarFill;
+  weight: BandWeight;
   /** "du 27 au 30 oct.", or "16 sept." for one day. */
   daysLabel: string;
   /** "du 27 au 30 octobre 2026 · 4 jours", or "mercredi 16 septembre 2026 · 1 jour". */
@@ -53,15 +79,28 @@ export type CalendarEvent = CalendarEventInput & {
   daysUntilStart: number | null;
 };
 
+/** An event on a day, and whether its band starts or ends there. */
+export type CalendarRun = { id: string; startsRun: boolean; endsRun: boolean };
+
 export type CalendarCell = {
   day: DateKey;
   dayOfMonth: number;
   weekend: boolean;
   today: boolean;
-  /** The event painted on the day: the longest when several share it. */
-  painted: { id: string; startsRun: boolean; endsRun: boolean } | null;
-  /** Every event on the day, longest first, for the tooltip. */
+  /** The event painted on the day: the one `CalendarPaint` gives it to. */
+  painted: CalendarRun | null;
+  /**
+   * The longer event the painted one is laid on, its band running on under it.
+   * Only under `shortest`.
+   */
+  under: CalendarRun | null;
+  /** Every event on the day, the painted one first. */
   eventIds: string[];
+  /**
+   * The events of the day that only a dot stands for: every other one under
+   * `longest`, under `shortest` the ones no day of the grid is given to.
+   */
+  dots: string[];
   /** Shown only on a day no event is painted on, as in the mockup. */
   off: (OffDay & { startsRun: boolean; endsRun: boolean }) | null;
 };
@@ -204,13 +243,39 @@ function daysLabelLong(first: DateKey, last: DateKey): string {
   return `${daysRangeLong(first, last)} · ${daysLength(first, last)}`;
 }
 
-/** Longest first; on a tie, the earlier start, then the name. */
-function byPaintPriority(a: CalendarEventInput, b: CalendarEventInput) {
-  return (
-    daysBetween(b.first, b.last) - daysBetween(a.first, a.last) ||
+/** The event a shared day goes to first; on a tie, the earlier start, then
+ *  the name. */
+function byPaintPriority(paint: CalendarPaint) {
+  const sign = paint === 'longest' ? -1 : 1;
+  return (a: CalendarEventInput, b: CalendarEventInput) =>
+    sign * (daysBetween(a.first, a.last) - daysBetween(b.first, b.last)) ||
     a.first.localeCompare(b.first) ||
-    a.name.localeCompare(b.name, 'fr')
-  );
+    a.name.localeCompare(b.name, 'fr');
+}
+
+/** A band longer than this many days is a long one under `duration`. */
+const LONG_BAND_DAYS = 7;
+
+/**
+ * How strongly each event is filled. Under `enrolments` the thirds are cut on
+ * the rank, not on the share of the largest: one cohort of 200 beside a median
+ * of 23 would leave every other event in the lightest third.
+ */
+function weigher(
+  weighting: CalendarWeighting,
+  events: readonly CalendarEventInput[],
+): (e: CalendarEventInput) => BandWeight {
+  if (weighting === 'duration') {
+    return (e) => (daysBetween(e.first, e.last) + 1 > LONG_BAND_DAYS ? 1 : 3);
+  }
+  if (weighting === 'enrolments' && events.length) {
+    const counts = events.map((e) => e.shownEnrolments).sort((a, b) => a - b);
+    const low = counts[Math.floor(counts.length / 3)];
+    const high = counts[Math.floor((counts.length * 2) / 3)];
+    return (e) =>
+      e.shownEnrolments >= high ? 3 : e.shownEnrolments >= low ? 2 : 1;
+  }
+  return () => 3;
 }
 
 /** The month a year's grid opens on: August. */
@@ -275,15 +340,20 @@ export function buildCampusCalendar(input: {
   today: DateKey;
   departement: string | null;
   events: readonly CalendarEventInput[];
+  paint?: CalendarPaint;
+  weighting?: CalendarWeighting;
 }): CampusCalendar {
   const { schoolYear, today, departement } = input;
+  const { paint = 'longest', weighting = 'none' } = input;
   const days = calendarDays(schoolYear);
   const start = parseDate(days.first);
 
+  const weightOf = weigher(weighting, input.events);
   const events: Record<string, CalendarEvent> = {};
   for (const e of input.events) {
     events[e.id] = {
       ...e,
+      weight: weightOf(e),
       fill: e.category
         ? { color: e.category.color, ink: inkOn(e.category.color) }
         : null,
@@ -299,7 +369,8 @@ export function buildCampusCalendar(input: {
       (a, b) =>
         a.first.localeCompare(b.first) || a.name.localeCompare(b.name, 'fr'),
     );
-  const painting = [...input.events].sort(byPaintPriority);
+  const painting = [...input.events].sort(byPaintPriority(paint));
+  const lengthOf = (e: CalendarEventInput) => daysBetween(e.first, e.last);
   const off = departement
     ? offDays(departement, days.first, days.last)
     : new Map<DateKey, OffDay>();
@@ -315,6 +386,12 @@ export function buildCampusCalendar(input: {
       const day = date.toString();
       const weekday = weekdayOf(date);
       const onDay = painting.filter((e) => e.first <= day && day <= e.last);
+      // The band a shorter event is laid on: the next one that outlasts it,
+      // never another of its own length, which no other day would show.
+      const ground =
+        paint === 'shortest'
+          ? onDay.slice(1).find((e) => lengthOf(e) > lengthOf(onDay[0]))
+          : undefined;
       cells.push({
         day,
         dayOfMonth: d,
@@ -323,25 +400,31 @@ export function buildCampusCalendar(input: {
         painted: onDay[0]
           ? { id: onDay[0].id, startsRun: false, endsRun: false }
           : null,
+        under: ground
+          ? { id: ground.id, startsRun: false, endsRun: false }
+          : null,
         eventIds: onDay.map((e) => e.id),
+        dots: onDay.slice(1).map((e) => e.id),
         off: null,
       });
     }
     // A band breaks where its run does, and at each week's and month's edge:
-    // the grid wraps on Sunday, so a band never crosses a line.
+    // the grid wraps on Sunday, so a band never crosses a line. It runs on
+    // under an event laid on it, so that day does not break it.
+    const shows = (c: CalendarCell | undefined, id: string) =>
+      c?.painted?.id === id || c?.under?.id === id;
     cells.forEach((cell, i) => {
       const prev = cells[i - 1];
       const next = cells[i + 1];
       const opensRow = i === 0 || weekdayOf(parseDate(cell.day)) === 0;
       const closesRow =
         i === cells.length - 1 || weekdayOf(parseDate(cell.day)) === 6;
-      if (cell.painted) {
-        cell.painted.startsRun =
-          opensRow || prev?.painted?.id !== cell.painted.id;
-        cell.painted.endsRun =
-          closesRow || next?.painted?.id !== cell.painted.id;
-        return;
+      for (const run of [cell.painted, cell.under]) {
+        if (!run) continue;
+        run.startsRun = opensRow || !shows(prev, run.id);
+        run.endsRun = closesRow || !shows(next, run.id);
       }
+      if (cell.painted) return;
       const offDay = off.get(cell.day);
       if (!offDay) return;
       const offRun = (c: CalendarCell | undefined) =>
@@ -361,6 +444,17 @@ export function buildCampusCalendar(input: {
       isCurrent: today.slice(0, 7) === key,
       eventCount: ofYear.filter((e) => e.first.slice(0, 7) === key).length,
     });
+  }
+
+  // Under `shortest` a dot is only an event no day is given to: one held on
+  // the very days of another, or a long one whose every day a shorter one
+  // takes. Every other event is opened from a day of its own.
+  if (paint === 'shortest') {
+    const cells = months.flatMap((m) => m.cells);
+    const given = new Set(cells.map((c) => c.painted?.id));
+    for (const cell of cells) {
+      cell.dots = cell.dots.filter((id) => !given.has(id));
+    }
   }
 
   const list: CalendarListGroup[] = [];
