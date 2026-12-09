@@ -123,6 +123,19 @@ export const E2E = {
     prenom: 'Alix',
   },
   /**
+   * Onboarded like `talentReady` and enrolled in the same event today, for the
+   * activity spec alone: it earns XP and waits for the celebration the home
+   * owes them, and any other spec landing on `/` as the same talent in the
+   * meantime would play that celebration first, and acknowledge it.
+   */
+  talentWorkshop: {
+    userId: 'e2e-user-talent-workshop',
+    talentId: 'e2e-talent-workshop',
+    email: `talent-workshop${E2E_DOMAIN}`,
+    nom: 'WORKSHOPTEST',
+    prenom: 'Robin',
+  },
+  /**
    * Onboarded like `talentReady`, but whose only event is three days out: no
    * subject today, so the home's hero says they are expected, and when.
    */
@@ -247,6 +260,7 @@ export const E2E_ACCOUNTS = [
   E2E.dev,
   E2E.admin,
   E2E.talentReady,
+  E2E.talentWorkshop,
   E2E.talentIdle,
   E2E.talentBadged,
   E2E.talentAsked,

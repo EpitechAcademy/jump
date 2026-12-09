@@ -17,7 +17,7 @@ test.use({
 });
 
 test.beforeEach(async () => {
-  // A CI retry does not re-run the setup project.
+  // A second pass on the same fixture (`--repeat-each`) does not re-seed it.
   await prisma.feedback_Submission.deleteMany({
     where: { formId: E2E.feedbackFormId, talentId: E2E.talentAsked.talentId },
   });
