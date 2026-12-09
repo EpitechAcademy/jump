@@ -5,7 +5,6 @@ import {
   calendarYearOfEvent,
   type CalendarEventInput,
   type CalendarPaint,
-  type CalendarWeighting,
   type CampusCalendar,
 } from './campusCalendar';
 
@@ -37,7 +36,6 @@ function build(
     departement?: string | null;
     schoolYear?: string;
     paint?: CalendarPaint;
-    weighting?: CalendarWeighting;
   } = {},
 ): CampusCalendar {
   return buildCampusCalendar({
@@ -46,7 +44,6 @@ function build(
     departement: over.departement === undefined ? '69' : over.departement,
     events,
     paint: over.paint,
-    weighting: over.weighting,
   });
 }
 
@@ -226,51 +223,46 @@ describe('buildCampusCalendar shortest first', () => {
     expect(shared.under).toBeNull();
     expect(shared.dots).toEqual(['b']);
   });
-});
 
-describe('buildCampusCalendar band weights', () => {
-  it('should fill every band fully when nothing weighs them', () => {
-    // Arrange / Act
-    const calendar = build([
-      event({ id: 'stage', first: '2026-11-16', last: '2026-11-27' }),
-    ]);
-
-    // Assert
-    expect(calendar.events.stage.weight).toBe(3);
-  });
-
-  it('should lighten only a band of more than a week by duration', () => {
-    // Arrange / Act
+  it('should give a day two events of one length share to the one with more enrolments', () => {
+    // Arrange: two clubs on the same day, the second in name the fuller one.
     const calendar = build(
       [
-        event({ id: 'week', first: '2026-11-16', last: '2026-11-22' }),
-        event({ id: 'stage', first: '2026-11-16', last: '2026-11-27' }),
+        event({ id: 'a', shownEnrolments: 3 }),
+        event({ id: 'b', shownEnrolments: 40 }),
       ],
-      { weighting: 'duration' },
-    );
-
-    // Assert
-    expect(calendar.events.week.weight).toBe(3);
-    expect(calendar.events.stage.weight).toBe(1);
-  });
-
-  it('should fill by thirds of the rank in enrolments, not by share of the largest', () => {
-    // Arrange: one cohort of 200 beside five small ones.
-    const counts = { a: 5, b: 8, c: 12, d: 20, e: 23, big: 200 };
-    const calendar = build(
-      Object.entries(counts).map(([id, shownEnrolments]) =>
-        event({ id, shownEnrolments }),
-      ),
-      { weighting: 'enrolments' },
+      { paint: 'shortest' },
     );
 
     // Act
-    const weights = Object.fromEntries(
-      Object.keys(counts).map((id) => [id, calendar.events[id].weight]),
-    );
+    const shared = cell(calendar, '2026-10-27');
 
     // Assert
-    expect(weights).toEqual({ a: 1, b: 1, c: 2, d: 2, e: 3, big: 3 });
+    expect(shared.painted?.id).toBe('b');
+    expect(shared.dots).toEqual(['a']);
+  });
+
+  it('should keep a shared day for the shorter event, however few its enrolments', () => {
+    // Arrange: an empty club during a full stage.
+    const calendar = build(
+      [
+        event({ id: 'club', shownEnrolments: 0 }),
+        event({
+          id: 'stage',
+          first: '2026-10-26',
+          last: '2026-10-30',
+          shownEnrolments: 100,
+        }),
+      ],
+      { paint: 'shortest' },
+    );
+
+    // Act
+    const shared = cell(calendar, '2026-10-27');
+
+    // Assert
+    expect(shared.painted?.id).toBe('club');
+    expect(shared.under?.id).toBe('stage');
   });
 });
 

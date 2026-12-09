@@ -4,7 +4,6 @@ import {
   calendarDays,
   eventDayKeys,
   type CalendarPaint,
-  type CalendarWeighting,
   type CampusCalendar,
 } from '#lib/domain/campusCalendar.ts';
 import {
@@ -37,7 +36,6 @@ export async function loadCampusCalendar(
     departement: string | null;
     schoolYear: string;
     paint?: CalendarPaint;
-    weighting?: CalendarWeighting;
     now?: Date;
   },
 ): Promise<CampusCalendar> {
@@ -72,7 +70,6 @@ export async function loadCampusCalendar(
     today: toDateKey(now, timezone),
     departement,
     paint: input.paint,
-    weighting: input.weighting,
     events: rows.map((e) => {
       const { first, last } = eventDayKeys(e.date, e.endDate, timezone);
       const name = eventDisplayName(e);

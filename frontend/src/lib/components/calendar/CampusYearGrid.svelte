@@ -8,7 +8,6 @@
   import { cn } from '#lib/utils.ts';
   import { FILL_INKS, UNCATEGORISED_FILL } from '#lib/design/color.ts';
   import type {
-    BandWeight,
     CalendarCell,
     CalendarEvent,
     CalendarRun,
@@ -33,10 +32,11 @@
   //
   // PROTOTYPE (`calendarPrototypes.ts`): under `preview` the day is the way in.
   // A click opens its event and the card is what hover and keyboard focus
-  // show, with nothing in it to click, so nothing invites a click it cannot
-  // take. A finger has no hover: there the day keeps its card and its button.
-  // A day that also carries a dot keeps its card on a click too, since one
-  // click cannot open two events.
+  // show, with nothing in it to click. Its last line says where the click
+  // goes, on the day and not on the card, which is what the mockup's « Cliquer
+  // pour ouvrir » left unsaid. A finger has no hover: there the day keeps its
+  // card and its button. A day that also carries a dot keeps its card on a
+  // click too, since one click cannot open two events.
   let {
     calendar,
     hrefOf,
@@ -78,30 +78,6 @@
   const eventsOf = (cell: CalendarCell): CalendarEvent[] =>
     idsOf(cell).map((id) => calendar.events[id]);
 
-  /**
-   * A band's fill at each weight, at rest and lit, and the ink on it. The full
-   * colour takes the ink `inkOn` chose for it; a lighter one is mostly the
-   * card, so it takes the card's own ink in both themes.
-   */
-  const FILLS: Record<BandWeight, { rest: string; lit: string; ink: string }> =
-    {
-      3: {
-        rest: 'bg-[var(--band-color)]',
-        lit: 'bg-[color-mix(in_oklab,var(--band-color),var(--band-ink)_25%)]',
-        ink: 'text-[var(--band-ink)]',
-      },
-      2: {
-        rest: 'bg-[color-mix(in_oklab,var(--band-color)_55%,var(--card))]',
-        lit: 'bg-[color-mix(in_oklab,var(--band-color)_70%,var(--card))]',
-        ink: 'text-foreground',
-      },
-      1: {
-        rest: 'bg-[color-mix(in_oklab,var(--band-color)_22%,var(--card))]',
-        lit: 'bg-[color-mix(in_oklab,var(--band-color)_38%,var(--card))]',
-        ink: 'text-foreground',
-      },
-    };
-
   /** An event's fill and the ink on it, an uncategorised one on neutral tokens. */
   const bandOf = (event: CalendarEvent) =>
     event.fill
@@ -114,6 +90,12 @@
   const othersLabel = (n: number) =>
     n > 1 ? `+ ${n} autres événements ce jour` : '+ 1 autre événement ce jour';
 
+  /** What a click on the day does, said under the card hover shows. */
+  const clickHint = (cell: CalendarCell) =>
+    cell.dots.length
+      ? `${othersLabel(cell.dots.length)}. Cliquer sur le jour pour les voir.`
+      : 'Cliquer sur le jour pour ouvrir.';
+
   const dayLabel = (cell: CalendarCell, monthName: string) =>
     `${cell.dayOfMonth} ${monthName} : ${eventsOf(cell)
       .map((e) => e.name)
@@ -121,7 +103,7 @@
 
   /** An event's day: the box its bands are painted in and its number sits on. */
   const DAY =
-    'relative flex h-7.5 w-full cursor-pointer items-center justify-center font-mono text-xs font-bold';
+    'relative flex h-7.5 w-full cursor-pointer items-center justify-center font-mono text-xs font-bold text-[var(--band-ink)]';
 
   /** The day under the pointer or focus, the day whose card is open, and the
       events whose bands they light. */
@@ -174,7 +156,6 @@
 
 {#snippet band(run: CalendarRun, laidOn: boolean)}
   {@const event = calendar.events[run.id]}
-  {@const fill = FILLS[event.weight]}
   <span
     aria-hidden="true"
     class={cn(
@@ -185,7 +166,9 @@
       laidOn && run.endsRun && 'right-0.5',
       runCorners(run),
       runEdges(run),
-      lit.includes(event.id) ? fill.lit : fill.rest,
+      lit.includes(event.id)
+        ? 'bg-[color-mix(in_oklab,var(--band-color),var(--band-ink)_25%)]'
+        : 'bg-[var(--band-color)]',
     )}
     style:--band-color={bandOf(event).color}
     style:--band-ink={bandOf(event).ink}
@@ -228,7 +211,7 @@
           {...mergeProps(previewProps, props, lights(cell))}
           type="button"
           aria-label={dayLabel(cell, monthName)}
-          class={cn(DAY, FILLS[event.weight].ink)}
+          class={DAY}
           style:--band-ink={bandOf(event).ink}
         >
           {@render dayFace(cell, painted)}
@@ -256,7 +239,7 @@
               {...mergeProps(props, lights(cell))}
               href={hrefOf(event.id)}
               aria-label={dayLabel(cell, monthName)}
-              class={cn(DAY, FILLS[event.weight].ink)}
+              class={DAY}
               style:--band-ink={bandOf(event).ink}
             >
               {@render dayFace(cell, painted)}
@@ -270,11 +253,9 @@
         class="pointer-events-none flex w-64 flex-col gap-1.5 rounded-sm border bg-popover p-4 text-sm text-wrap text-popover-foreground shadow-overlay"
       >
         {@render eventFacts(event)}
-        {#if cell.dots.length}
-          <span class="mt-1 border-t pt-2 text-xs text-muted-foreground">
-            {othersLabel(cell.dots.length)}
-          </span>
-        {/if}
+        <span class="mt-1 border-t pt-2 text-xs text-muted-foreground">
+          {clickHint(cell)}
+        </span>
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}

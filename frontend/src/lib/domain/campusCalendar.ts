@@ -51,26 +51,18 @@ export type CalendarFill = { color: string; ink: FillInk } | null;
  * five weeks hides every event held during it. `shortest` turns it over: the
  * shortest takes the day, laid on the band of the longer one, which shows on
  * its other days, so a day is one event and a dot is only an event no day
- * shows.
+ * shows. Two events of one length are parted by the enrolments the dev space
+ * shows: the fuller one takes the day.
+ *
+ * Enrolments part a tie and never come first. A stage of a fortnight holds
+ * about a hundred of them against a median event's 23 (`PROFILE.md`), so the
+ * most enrolled event of a shared day is nearly always the longest, which is
+ * `longest` again.
  */
 export type CalendarPaint = 'longest' | 'shortest';
 
-/**
- * What decides how strongly an event's band is filled.
- *
- * `duration` lightens a band of more than a week, whose surface would
- * otherwise outweigh every one-day event of the month. `enrolments` ranks the
- * year's events by the enrolments the dev space shows and fills them by
- * third.
- */
-export type CalendarWeighting = 'none' | 'duration' | 'enrolments';
-
-/** How strongly a band is filled: 3 is the category's full colour. */
-export type BandWeight = 1 | 2 | 3;
-
 export type CalendarEvent = CalendarEventInput & {
   fill: CalendarFill;
-  weight: BandWeight;
   /** "du 27 au 30 oct.", or "16 sept." for one day. */
   daysLabel: string;
   /** "du 27 au 30 octobre 2026 · 4 jours", or "mercredi 16 septembre 2026 · 1 jour". */
@@ -243,39 +235,17 @@ function daysLabelLong(first: DateKey, last: DateKey): string {
   return `${daysRangeLong(first, last)} · ${daysLength(first, last)}`;
 }
 
-/** The event a shared day goes to first; on a tie, the earlier start, then
- *  the name. */
+/** The event a shared day goes to first. Two of one length are parted by
+ *  their enrolments under `shortest`, then, as under `longest`, by the
+ *  earlier start and the name. */
 function byPaintPriority(paint: CalendarPaint) {
-  const sign = paint === 'longest' ? -1 : 1;
+  const shortest = paint === 'shortest';
   return (a: CalendarEventInput, b: CalendarEventInput) =>
-    sign * (daysBetween(a.first, a.last) - daysBetween(b.first, b.last)) ||
+    (shortest ? 1 : -1) *
+      (daysBetween(a.first, a.last) - daysBetween(b.first, b.last)) ||
+    (shortest ? b.shownEnrolments - a.shownEnrolments : 0) ||
     a.first.localeCompare(b.first) ||
     a.name.localeCompare(b.name, 'fr');
-}
-
-/** A band longer than this many days is a long one under `duration`. */
-const LONG_BAND_DAYS = 7;
-
-/**
- * How strongly each event is filled. Under `enrolments` the thirds are cut on
- * the rank, not on the share of the largest: one cohort of 200 beside a median
- * of 23 would leave every other event in the lightest third.
- */
-function weigher(
-  weighting: CalendarWeighting,
-  events: readonly CalendarEventInput[],
-): (e: CalendarEventInput) => BandWeight {
-  if (weighting === 'duration') {
-    return (e) => (daysBetween(e.first, e.last) + 1 > LONG_BAND_DAYS ? 1 : 3);
-  }
-  if (weighting === 'enrolments' && events.length) {
-    const counts = events.map((e) => e.shownEnrolments).sort((a, b) => a - b);
-    const low = counts[Math.floor(counts.length / 3)];
-    const high = counts[Math.floor((counts.length * 2) / 3)];
-    return (e) =>
-      e.shownEnrolments >= high ? 3 : e.shownEnrolments >= low ? 2 : 1;
-  }
-  return () => 3;
 }
 
 /** The month a year's grid opens on: August. */
@@ -341,19 +311,15 @@ export function buildCampusCalendar(input: {
   departement: string | null;
   events: readonly CalendarEventInput[];
   paint?: CalendarPaint;
-  weighting?: CalendarWeighting;
 }): CampusCalendar {
-  const { schoolYear, today, departement } = input;
-  const { paint = 'longest', weighting = 'none' } = input;
+  const { schoolYear, today, departement, paint = 'longest' } = input;
   const days = calendarDays(schoolYear);
   const start = parseDate(days.first);
 
-  const weightOf = weigher(weighting, input.events);
   const events: Record<string, CalendarEvent> = {};
   for (const e of input.events) {
     events[e.id] = {
       ...e,
-      weight: weightOf(e),
       fill: e.category
         ? { color: e.category.color, ink: inkOn(e.category.color) }
         : null,

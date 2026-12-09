@@ -45,7 +45,7 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
   const today = toDateKey(now, timezone);
   const schoolYear = asked ?? calendarYearOf(today);
 
-  // PROTOTYPE: `?proto=` lays the year out as one of the candidate calendars.
+  // PROTOTYPE: `?proto=` lays the year out as the candidate calendar.
   const askedProto = url.searchParams.get('proto');
   const proto = isCalendarPrototype(askedProto) ? askedProto : null;
 
@@ -54,7 +54,6 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
     departement: locals.staffProfile?.campus?.departement ?? null,
     schoolYear,
     paint: proto ? CALENDAR_PROTOTYPES[proto].paint : undefined,
-    weighting: proto ? CALENDAR_PROTOTYPES[proto].weighting : undefined,
   });
   const { hour, weekday } = clockAt(now, getReaderTimezone(cookies, timezone));
 

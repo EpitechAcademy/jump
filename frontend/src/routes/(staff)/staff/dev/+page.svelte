@@ -24,7 +24,7 @@
   /** An event opens on its home, the page a pick in the menu lands on. */
   const hrefOf = (id: string) => resolve(eventSurfacePath(id, 'home'));
 
-  // PROTOTYPE: the candidate calendars, beside the one in production.
+  // PROTOTYPE: the candidate calendar, beside the one in production.
   const protoOptions = [
     { value: '', label: 'Actuel' },
     ...Object.entries(CALENDAR_PROTOTYPES).map(([value, { label }]) => ({
