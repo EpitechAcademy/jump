@@ -32,11 +32,12 @@
   //
   // PROTOTYPE (`calendarPrototypes.ts`): under `preview` the day is the way in.
   // A click opens its event and the card is what hover and keyboard focus
-  // show, with nothing in it to click. Its last line says where the click
-  // goes, on the day and not on the card, which is what the mockup's « Cliquer
-  // pour ouvrir » left unsaid. A finger has no hover: there the day keeps its
-  // card and its button. A day that also carries a dot keeps its card on a
-  // click too, since one click cannot open two events.
+  // show, with nothing in it to click and no « Cliquer pour ouvrir »: the day
+  // is a link whose band lights under the pointer, and a line read once would
+  // show on every hover of the year. A finger has no hover: there the day
+  // keeps its card and its button. A day that also carries a dot keeps its
+  // card on a click too, since one click cannot open two events, and its hover
+  // card says how many more it holds.
   let {
     calendar,
     hrefOf,
@@ -89,12 +90,6 @@
 
   const othersLabel = (n: number) =>
     n > 1 ? `+ ${n} autres événements ce jour` : '+ 1 autre événement ce jour';
-
-  /** What a click on the day does, said under the card hover shows. */
-  const clickHint = (cell: CalendarCell) =>
-    cell.dots.length
-      ? `${othersLabel(cell.dots.length)}. Cliquer sur le jour pour les voir.`
-      : 'Cliquer sur le jour pour ouvrir.';
 
   const dayLabel = (cell: CalendarCell, monthName: string) =>
     `${cell.dayOfMonth} ${monthName} : ${eventsOf(cell)
@@ -253,9 +248,11 @@
         class="pointer-events-none flex w-64 flex-col gap-1.5 rounded-sm border bg-popover p-4 text-sm text-wrap text-popover-foreground shadow-overlay"
       >
         {@render eventFacts(event)}
-        <span class="mt-1 border-t pt-2 text-xs text-muted-foreground">
-          {clickHint(cell)}
-        </span>
+        {#if cell.dots.length}
+          <span class="mt-1 border-t pt-2 text-xs text-muted-foreground">
+            {othersLabel(cell.dots.length)}
+          </span>
+        {/if}
       </Tooltip.Content>
     </Tooltip.Root>
   {/if}
