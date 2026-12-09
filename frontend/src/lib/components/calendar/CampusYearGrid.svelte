@@ -92,7 +92,9 @@
     n > 1 ? `+ ${n} autres événements ce jour` : '+ 1 autre événement ce jour';
 
   const dayLabel = (cell: CalendarCell, monthName: string) =>
-    `${cell.dayOfMonth} ${monthName} : ${eventsOf(cell)
+    `${cell.dayOfMonth} ${monthName}${cell.today ? ", aujourd'hui" : ''} : ${eventsOf(
+      cell,
+    )
       .map((e) => e.name)
       .join(', ')}`;
 
@@ -173,7 +175,18 @@
 {#snippet dayFace(cell: CalendarCell, painted: CalendarRun)}
   {#if cell.under}{@render band(cell.under, false)}{/if}
   {@render band(painted, !!cell.under)}
-  <span class="relative">{cell.dayOfMonth}</span>
+  <!-- Today wears the disc of a day without event, edged to part it from a
+       band of its own tone. The mockup drew it only where no event is, and its
+       own today had none: the day the greeting calls « jour J » was the one
+       day the grid did not mark. -->
+  <span
+    class={cn(
+      'relative flex size-6.5 items-center justify-center rounded-full',
+      cell.today && 'bg-foreground text-background ring-1 ring-background',
+    )}
+  >
+    {cell.dayOfMonth}
+  </span>
   {#if cell.dots.length}
     <span aria-hidden="true" class="absolute top-0.5 right-0.5 flex gap-0.5">
       {#each cell.dots.slice(0, 3) as id (id)}
