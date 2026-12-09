@@ -1,6 +1,10 @@
 <script lang="ts">
   import CalendarX from '@lucide/svelte/icons/calendar-x';
+  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
+  import { page } from '$app/state';
+  import SegmentedFilter from '#lib/components/staff/SegmentedFilter.svelte';
+  import { CALENDAR_PROTOTYPES } from '#lib/domain/calendarPrototypes.ts';
   import PageHeader from '#lib/components/layout/PageHeader.svelte';
   import ResultsNotice from '#lib/components/staff/ResultsNotice.svelte';
   import CampusYearGrid from '#lib/components/calendar/CampusYearGrid.svelte';
@@ -19,6 +23,21 @@
 
   /** An event opens on its home, the page a pick in the menu lands on. */
   const hrefOf = (id: string) => resolve(eventSurfacePath(id, 'home'));
+
+  // PROTOTYPE: the candidate calendars, beside the one in production.
+  const protoOptions = [
+    { value: '', label: 'Actuel' },
+    ...Object.entries(CALENDAR_PROTOTYPES).map(([value, { label }]) => ({
+      value,
+      label,
+    })),
+  ];
+  function showProto(proto: string) {
+    const params = new URLSearchParams(page.url.search);
+    if (proto) params.set('proto', proto);
+    else params.delete('proto');
+    goto(`${resolve('staff/dev')}?${params}`, { reset: false });
+  }
 </script>
 
 <svelte:head>
@@ -37,6 +56,18 @@
     {/snippet}
   </PageHeader>
 
+  {#if !data.calendar.empty && view === 'year'}
+    <div class="flex flex-wrap items-center gap-3">
+      <span class="epi-overline text-muted-foreground">Prototype</span>
+      <SegmentedFilter
+        options={protoOptions}
+        value={data.proto ?? ''}
+        onChange={showProto}
+        ariaLabel="Variante du calendrier"
+      />
+    </div>
+  {/if}
+
   {#if data.calendar.empty}
     <ResultsNotice
       icon={CalendarX}
@@ -45,7 +76,11 @@
         .schoolYear}."
     />
   {:else if view === 'year'}
-    <CampusYearGrid calendar={data.calendar} {hrefOf} />
+    <CampusYearGrid
+      calendar={data.calendar}
+      {hrefOf}
+      interaction={data.proto ? 'preview' : 'card'}
+    />
   {:else}
     <CampusEventList
       calendar={data.calendar}

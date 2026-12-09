@@ -13,6 +13,10 @@ import { clockAt, toDateKey } from '#lib/domain/planningTime.ts';
 import { isSchoolYearLabel } from '#lib/domain/schoolYear.ts';
 import { firstNameOf } from '#lib/domain/profile.ts';
 import { greetingFor } from '#lib/domain/devVoice.ts';
+import {
+  CALENDAR_PROTOTYPES,
+  isCalendarPrototype,
+} from '#lib/domain/calendarPrototypes.ts';
 
 /**
  * The dev space opens on its campus's calendar: every event of a school year,
@@ -41,15 +45,22 @@ export const load: PageServerLoad = async ({ locals, url, cookies }) => {
   const today = toDateKey(now, timezone);
   const schoolYear = asked ?? calendarYearOf(today);
 
+  // PROTOTYPE: `?proto=` lays the year out as one of the candidate calendars.
+  const askedProto = url.searchParams.get('proto');
+  const proto = isCalendarPrototype(askedProto) ? askedProto : null;
+
   const calendar = await loadCampusCalendar(scopedPrisma(getCampusId(locals)), {
     timezone,
     departement: locals.staffProfile?.campus?.departement ?? null,
     schoolYear,
+    paint: proto ? CALENDAR_PROTOTYPES[proto].paint : undefined,
+    weighting: proto ? CALENDAR_PROTOTYPES[proto].weighting : undefined,
   });
   const { hour, weekday } = clockAt(now, getReaderTimezone(cookies, timezone));
 
   return {
     calendar,
+    proto,
     greeting: greetingFor({
       hour,
       weekday,
