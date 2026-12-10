@@ -233,9 +233,9 @@ passed explicitly on each run - taking it from the trigger date would shift ever
 between two promotions of one release, and the PO would no longer be looking at the same thing.
 
 **How it is re-seeded.** The `seed` job of `.github/workflows/docker-build.yml` runs on every push to
-`dev` and to `staging`, after the rollout of that push is complete (so the new pod has applied its
-migrations) and after the seeder image of that commit is pushed. It creates the Job in
-`.github/k8s/seed-job.yml`, one at a time per branch, and fails visibly if the generator does. Both
+`dev` and to `staging`, once both images of that commit are pushed, alongside the app's rollout. It
+creates the Job in `.github/k8s/seed-job.yml`, which applies the commit's migrations before generating,
+one at a time per branch, and fails visibly if either step does. Both
 branches generate the `staging` profile from the anchor committed in `.github/seed-anchor`, so `dev`
 holds the world `staging` is judged on. A retouche carries that file unchanged, which is what keeps the
 anchor still for the window without anybody remembering to; moving it is a one-line commit, made between

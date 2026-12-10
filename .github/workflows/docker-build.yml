@@ -175,20 +175,31 @@ jobs:
   # environments the seeder image exists for, and the generator's own guard
   # refuses every other connection string.
   #
-  # It needs the seeder image and nothing else. It used to wait for the app's
-  # rollout too, only because the app's CMD is what applied the schema the
-  # generator writes against (#569). The Job now applies it itself, in an init
-  # container running `migrate deploy` from the seeder image of this same
-  # commit (`.github/k8s/seed-job.yml`), so the seed runs while the app builds
-  # and rolls out rather than after. Both may migrate at once, and Prisma's
-  # advisory lock lets one apply and the other find nothing left to do. Prisma
-  # waits for that lock only so long: should a migration outlast the wait, the
-  # second comer fails, the seed reports it, and re-running this job finds the
-  # schema applied. The
-  # image is taken by digest, so a later push moving the branch tag cannot swap
-  # the generator under it, and the job is serialised per branch, because two
-  # generators writing the same deterministic ids into one database collide on
-  # the first primary key.
+  # It no longer waits for the app's rollout, which it used to only because the
+  # app's CMD is what applied the schema the generator writes against (#569).
+  # The Job now applies it itself, in an init container running `migrate
+  # deploy` from the seeder image of this same commit
+  # (`.github/k8s/seed-job.yml`), so the seed runs alongside the rollout rather
+  # than after it.
+  #
+  # It still waits for the app's IMAGE. Migrating is what the seed does first,
+  # and a schema applied for an image that never builds is a schema the old
+  # pods serve until the next green push: a dropped column fails every query on
+  # its table (`.claude/rules/data-model.md`). After `build-sveltekit`, the
+  # schema lands when the rollout starts, which is when the new pod would have
+  # applied it anyway.
+  #
+  # Both may then migrate at once, and Prisma's advisory lock lets one apply and
+  # the other find nothing left to do. Prisma waits for that lock only so long:
+  # should a migration outlast the wait, the second comer fails. If that is the
+  # seed, the job reports it, and re-running it finds the schema applied. If it
+  # is the app's pod, its container exits and the kubelet restarts it, which
+  # `restart-k3s` waits out within its rollout deadline.
+  #
+  # The image is taken by digest, so a later push moving the branch tag cannot
+  # swap the generator under it, and the job is serialised per branch, because
+  # two generators writing the same deterministic ids into one database collide
+  # on the first primary key.
   #
   # The anchor (`--today`) is what keeps a re-seed byte-identical to the last
   # one, and CONTRIBUTING.md (the validation window) says why it must not move
@@ -202,7 +213,7 @@ jobs:
     # Above the seed Job's own deadline (30 minutes), so it fires first and
     # says what it was waiting for.
     timeout-minutes: 35
-    needs: build-seeder
+    needs: [build-seeder, build-sveltekit]
     if: github.ref_name == 'dev' || github.ref_name == 'staging'
     concurrency:
       group: seed-${{ github.ref_name }}
