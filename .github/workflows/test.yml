@@ -29,6 +29,13 @@ env:
 # (.github/settings/repo-config.json). Renaming one takes it OUT of that list and
 # it silently stops blocking a merge, which is the exact failure this file was
 # rewritten to fix. Add steps inside a job; do not rename the job.
+#
+# NOTE ON ORDER. The three jobs start together, and none of them `needs` another.
+# They used to run one after the other, so a pull request waited for the sum of
+# the three (427 s on run 48098773891) instead of the longest one (#569). Each job
+# installs and provisions everything it uses, so none reads the output of
+# another. The price is the runner minutes a red lint no longer saves: the other
+# two jobs run to the end anyway, and a verdict in half the time is worth them.
 
 jobs:
   lint-and-check:
@@ -95,13 +102,12 @@ jobs:
 
   unit-and-integration:
     name: Unit & Integration Tests
-    needs: lint-and-check
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
-    # The reason this job's name was a lie until now: the integration suites
-    # (~190 tests over 20 files) need a real Postgres, so with no service here
-    # `bun run test:coverage` only ever ran the unit project.
+    # The reason this job's name was once a lie: the integration suites need a
+    # real Postgres, so with no service here `bun run test:coverage` only ever
+    # ran the unit project.
     services:
       postgres:
         image: postgres:18-alpine
@@ -183,7 +189,6 @@ jobs:
 
   e2e:
     name: E2E Tests
-    needs: unit-and-integration
     runs-on: ubuntu-latest
     timeout-minutes: 10
 

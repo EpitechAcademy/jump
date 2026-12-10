@@ -55,9 +55,10 @@ test.describe("l'émargement", () => {
 
     // Establish the starting state instead of assuming it. The fixture is seeded
     // once per run and this is the only spec that writes a presence, so nothing
-    // puts the cell back: a CI retry (`retries: 2`) does not re-run the setup
-    // project, so attempt 2 would open on the row attempt 1 already marked and die
-    // on the line below rather than on whatever actually broke. Cleared through
+    // puts the cell back: a second pass that does not re-seed (`--repeat-each`
+    // runs the setup project once for all of them) would open on the row the
+    // first pass already marked and die on the line below rather than on
+    // whatever actually broke. Cleared through
     // the switch itself - clicking the active segment resets the cell - so the
     // `eventsCount` projection is recomputed by the app exactly as in production,
     // which a raw delete against the fixture's client would not do.
@@ -89,8 +90,8 @@ test.describe("l'émargement", () => {
     // The notes are remote functions: the dialog reads `talentNotes`, the
     // composer calls `createTalentNote`, and neither meets the route guard, so
     // this is the run that proves the dev gate admits the team member it should
-    // and that a query's answer reaches the screen. Unique per run, since a CI
-    // retry reopens on the notes the previous attempt wrote.
+    // and that a query's answer reaches the screen. Unique per pass, since a
+    // second pass on the same fixture reopens on the notes the first one wrote.
     const stamp = Date.now();
     const mine = `Note E2E ${stamp}`;
     const theirs = `Note E2E d'un collègue ${stamp}`;

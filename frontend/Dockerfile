@@ -8,28 +8,43 @@
 # musl/prebuilt-binary friction of native addons on this Alpine base.
 ARG BUN_VERSION=1.4.4
 
-# Step 1: Build the application
-FROM oven/bun:${BUN_VERSION}-alpine AS builder
+# ── Dependencies, in two sets ──────────────────────────────────────────────
+#
+# What an install needs, and nothing else: the manifest, the lockfile, and the
+# schema, because `postinstall` generates the Prisma client from it.
+FROM oven/bun:${BUN_VERSION}-alpine AS manifest
 
 ENV PUPPETEER_SKIP_DOWNLOAD=true
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 WORKDIR /app
 
-# Install dependencies
 COPY package.json bun.lock ./
 COPY prisma ./prisma
+
+# Everything, for the build and for the generator.
+FROM manifest AS deps
 RUN bun install --frozen-lockfile
 
-# Copy source and build
+# What the running app imports, for the runtime image. adapter-node bundles every
+# devDependency into `build/` and leaves `dependencies` to be resolved at run
+# time, so this set is exactly what the server can reach, plus `prisma`, whose
+# CLI the CMD runs. The image used to carry the whole 1 GB tree (Vite, vitest,
+# Playwright, svelte-check), which made every deploy export, push and pull it
+# (#569). BuildKit runs this install while the build below compiles.
+FROM manifest AS prod-deps
+RUN bun install --frozen-lockfile --production
+
+# ── Step 1: Build the application ──────────────────────────────────────────
+FROM deps AS builder
+
 COPY . .
-RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" bunx prisma generate
 # The commit becomes the app's version (vite.config.ts). Declared after the
-# install and generate steps so a new commit does not invalidate their cache.
+# install so a new commit does not invalidate its cache.
 ARG GIT_SHA
 RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" BETTER_AUTH_SECRET="build-placeholder" bun run build
 
-# Step 2: The generator's image, built with `--target seeder`
+# ── Step 2: The generator's image, built with `--target seeder` ────────────
 #
 # It exists because the generator cannot run in the runtime image below, and must
 # not be made to. It reaches `src/lib/domain` by relative path on purpose ("the
@@ -53,6 +68,9 @@ RUN DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy" BETTER_AUTH_SEC
 # fourth, and it goes stale silently. This is a tool image that runs once and
 # exits, so carrying components it never reads costs less than a list somebody
 # has to keep in step.
+#
+# It starts from `deps`, not from `builder`: the generator runs sources, never
+# the built app, so its image does not wait for a build it would not use.
 FROM oven/bun:${BUN_VERSION}-alpine AS seeder
 
 # The same patch posture as the runtime image: every build takes Alpine's
@@ -61,12 +79,11 @@ RUN apk upgrade --no-cache
 
 WORKDIR /app
 
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./
-COPY --from=builder /app/scripts ./scripts
-COPY --from=builder /app/src/lib ./src/lib
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json prisma.config.ts ./
+COPY prisma ./prisma
+COPY scripts ./scripts
+COPY src/lib ./src/lib
 
 USER bun
 
@@ -76,7 +93,7 @@ USER bun
 # would be the place those refusals quietly stopped applying.
 ENTRYPOINT ["bun", "run", "scripts/seed/index.ts"]
 
-# Step 3: Runtime image
+# ── Step 3: Runtime image ──────────────────────────────────────────────────
 FROM oven/bun:${BUN_VERSION}-alpine
 
 WORKDIR /app
@@ -98,13 +115,13 @@ ENV NODE_ENV=production
 ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
-# Copy built files and dependencies from the builder
-COPY --from=builder /app/node_modules ./node_modules
+# The production dependencies, the built app, and what `migrate deploy` and the
+# operational scripts read.
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/build ./build
-COPY --from=builder /app/package.json ./
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/prisma.config.ts ./
-COPY --from=builder /app/scripts ./scripts
+COPY package.json prisma.config.ts ./
+COPY prisma ./prisma
+COPY scripts ./scripts
 
 # Use the pre-existing 'bun' user for security
 USER bun

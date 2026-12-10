@@ -20,8 +20,9 @@ test.use({ storageState: storageStatePath(E2E.talentReady.email) });
 const FEEDBACK_URL = `/feedback/${E2E.eventId}/${E2E.feedbackFormSlug}`;
 
 test.beforeEach(async () => {
-  // A CI retry does not re-run the setup project, so attempt 2 would find the
-  // answers attempt 1 stored and be sent home before seeing the form. Cleared
+  // A second pass on the same fixture (`--repeat-each`) does not re-seed it, so
+  // it would find the answers the first one stored and be sent home before
+  // seeing the form. Cleared
   // here rather than in the seed, which runs once per run.
   await prisma.feedback_Submission.deleteMany({
     where: { formId: E2E.feedbackFormId, talentId: E2E.talentReady.talentId },

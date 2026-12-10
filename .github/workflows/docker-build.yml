@@ -50,7 +50,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The runner is thrown away with the job, and so is the builder on it.
+      # Removing it by hand first took 29 s of every build (#569).
       - uses: docker/setup-buildx-action@v4
+        with:
+          cleanup: false
 
       - uses: docker/build-push-action@v7
         with:
@@ -61,8 +65,13 @@ jobs:
           # both the running app and the registry say what a moving tag holds.
           build-args: GIT_SHA=${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=sveltekit-${{ github.ref_name }}
-          cache-to: type=gha,mode=max,scope=sveltekit-${{ github.ref_name }}
+          # No layer cache, on purpose (#569). Exporting it took 89 s of a
+          # 256 s build, to save the install and the `apk upgrade` when they
+          # hit, and they mostly missed: every branch wrote its own scope, so
+          # the repository's 10 GB of Actions cache was full and evicting the
+          # `dev` and `staging` layers. And a hit on `apk upgrade` is a build
+          # that does not take Alpine's latest fixes, which the Dockerfile says
+          # every build does.
 
   # The generator's image, for the k3s Job that re-seeds an environment. Built
   # from the same context with `--target seeder`, so the base image, the Bun pin
@@ -101,7 +110,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # The runner is thrown away with the job, and so is the builder on it.
+      # Removing it by hand first took 29 s of every build (#569).
       - uses: docker/setup-buildx-action@v4
+        with:
+          cleanup: false
 
       - uses: docker/build-push-action@v7
         id: build
@@ -111,12 +124,22 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.prefix }}-seeder:${{ github.ref_name }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=seeder-${{ github.ref_name }}
-          cache-to: type=gha,mode=max,scope=seeder-${{ github.ref_name }}
+          # No layer cache, for the reasons given in `build-sveltekit`.
 
+  # Restarts the deployment the image is for. On `dev` and `staging` it also
+  # waits until the new pod serves it, so the workflow ends when the image the
+  # PO validates on is live, migrated included (`migrate deploy` is the
+  # container CMD, and the readinessProbe on `jump-sk`, in jump-k3s, only passes
+  # once it has run). That wait used to sit in `seed`, which needed the schema;
+  # it moved here when the seed started applying the schema itself (#569), and
+  # covers the same two namespaces it always has: a status check on every
+  # restart was removed once before (intra-epitech-academy#14), for a reason
+  # nobody wrote down, and this change is not the place to bring it back.
   restart-k3s:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # Above the rollout's own deadline (5 minutes), so it fires first and says
+    # what it was waiting for.
+    timeout-minutes: 8
     needs: build-sveltekit
     if: needs.build-sveltekit.outputs.push == 'true'
 
@@ -132,30 +155,51 @@ jobs:
 
       - name: Rollout restart deployment
         run: |
-          NAMESPACE="${{ needs.build-sveltekit.outputs.namespace }}"
-          echo "Restarting deployment in namespace: $NAMESPACE"
-          kubectl rollout restart deployment/jump-sk -n "$NAMESPACE"
-
+          NAMESPACES="${{ needs.build-sveltekit.outputs.namespace }}"
           # A push on staging also rolls preprod so it picks up the new staging image.
           if [ "${{ github.ref_name }}" = "staging" ]; then
-            echo "Restarting deployment in namespace: jump-preprod"
-            kubectl rollout restart deployment/jump-sk -n jump-preprod
+            NAMESPACES="$NAMESPACES jump-preprod"
           fi
 
-  # Re-seed the environment this push just deployed, so `dev` and `staging`
-  # always run the generator built from the commit they serve. Only those two:
-  # they are the environments the seeder image exists for, and the generator's
-  # own guard refuses every other connection string.
+          for NAMESPACE in $NAMESPACES; do
+            echo "Restarting deployment in namespace: $NAMESPACE"
+            kubectl rollout restart deployment/jump-sk -n "$NAMESPACE"
+          done
+
+      - name: Wait for the rollout
+        if: github.ref_name == 'dev' || github.ref_name == 'staging'
+        run: kubectl rollout status deployment/jump-sk -n "${{ needs.build-sveltekit.outputs.namespace }}" --timeout=300s
+
+  # Re-seed the environment this push deploys, so `dev` and `staging` always run
+  # the generator built from the commit they serve. Only those two: they are the
+  # environments the seeder image exists for, and the generator's own guard
+  # refuses every other connection string.
   #
-  # Ordering is the whole job. After `restart-k3s`, and after the rollout is
-  # complete, because `migrate deploy` is the container CMD and a pod is not
-  # ready until it has applied the schema this generator writes against. That
-  # last clause is the readinessProbe on `jump-sk`, which lives in jump-k3s:
-  # without one a pod is ready the moment its container starts. After
-  # `build-seeder`, whose image it runs by digest, so a later push moving the
-  # branch tag cannot swap the generator under it. Serialised per branch,
-  # because two generators writing the same deterministic ids into one database
-  # collide on the first primary key.
+  # It no longer waits for the app's rollout, which it used to only because the
+  # app's CMD is what applied the schema the generator writes against (#569).
+  # The Job now applies it itself, in an init container running `migrate
+  # deploy` from the seeder image of this same commit
+  # (`.github/k8s/seed-job.yml`), so the seed runs alongside the rollout rather
+  # than after it.
+  #
+  # It still waits for the app's IMAGE. Migrating is what the seed does first,
+  # and a schema applied for an image that never builds is a schema the old
+  # pods serve until the next green push: a dropped column fails every query on
+  # its table (`.claude/rules/data-model.md`). After `build-sveltekit`, the
+  # schema lands when the rollout starts, which is when the new pod would have
+  # applied it anyway.
+  #
+  # Both may then migrate at once, and Prisma's advisory lock lets one apply and
+  # the other find nothing left to do. Prisma waits for that lock only so long:
+  # should a migration outlast the wait, the second comer fails. If that is the
+  # seed, the job reports it, and re-running it finds the schema applied. If it
+  # is the app's pod, its container exits and the kubelet restarts it, which
+  # `restart-k3s` waits out within its rollout deadline.
+  #
+  # The image is taken by digest, so a later push moving the branch tag cannot
+  # swap the generator under it, and the job is serialised per branch, because
+  # two generators writing the same deterministic ids into one database collide
+  # on the first primary key.
   #
   # The anchor (`--today`) is what keeps a re-seed byte-identical to the last
   # one, and CONTRIBUTING.md (the validation window) says why it must not move
@@ -166,10 +210,10 @@ jobs:
   # world `staging` is judged on, and only `--env` differs between the two.
   seed:
     runs-on: ubuntu-latest
-    # Above its steps' own deadlines (5 minutes of rollout, 30 of seed Job),
-    # so theirs fire first and say what they were waiting for.
-    timeout-minutes: 40
-    needs: [build-seeder, restart-k3s]
+    # Above the seed Job's own deadline (30 minutes), so it fires first and
+    # says what it was waiting for.
+    timeout-minutes: 35
+    needs: [build-seeder, build-sveltekit]
     if: github.ref_name == 'dev' || github.ref_name == 'staging'
     concurrency:
       group: seed-${{ github.ref_name }}
@@ -198,9 +242,6 @@ jobs:
             echo "today=$(cat .github/seed-anchor)"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Wait for the rollout
-        run: kubectl rollout status deployment/jump-sk -n "${{ steps.target.outputs.namespace }}" --timeout=300s
-
       - name: Run the seed Job
         env:
           SEED_NAMESPACE: ${{ steps.target.outputs.namespace }}
@@ -220,16 +261,19 @@ jobs:
           # `kubectl wait --for=condition=complete` sits out its whole timeout on
           # a Job that has already failed, so poll both outcomes instead. A read
           # that fails is a lost tick, not a verdict: under the step's `bash -e`
-          # it would otherwise end the run without the generator's tail.
-          for _ in $(seq 1 180); do
+          # it would otherwise end the run without the generator's tail. Every
+          # three seconds: the deploy ends when the seed does, so a coarser tick
+          # is time the workflow waits for nothing. `--all-containers` so a
+          # failed migration (the init container) shows its own log.
+          for _ in $(seq 1 600); do
             outcome=$(kubectl get job jump-seed -n "$SEED_NAMESPACE" -o jsonpath='{.status.succeeded}/{.status.failed}' || true)
             case "$outcome" in
               1/*)
-                kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --tail=40 || true
+                kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --all-containers --tail=40 || true
                 exit 0
                 ;;
               */1)
-                kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --tail=80 || true
+                kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --all-containers --tail=80 || true
                 echo "::error::The seed Job failed in $SEED_NAMESPACE."
                 exit 1
                 ;;
@@ -239,7 +283,7 @@ jobs:
             # would sit out the whole deadline and leave no log to read. Only
             # the reasons the kubelet does not recover from on its own: a lone
             # ErrImagePull is a registry blip it retries.
-            waiting=$(kubectl get pods -n "$SEED_NAMESPACE" -l job-name=jump-seed -o jsonpath='{.items[*].status.containerStatuses[*].state.waiting.reason}' || true)
+            waiting=$(kubectl get pods -n "$SEED_NAMESPACE" -l job-name=jump-seed -o jsonpath='{.items[*].status.initContainerStatuses[*].state.waiting.reason} {.items[*].status.containerStatuses[*].state.waiting.reason}' || true)
             case "$waiting" in
               *ImagePullBackOff*|*InvalidImageName*|*CreateContainerConfigError*)
                 kubectl describe pods -n "$SEED_NAMESPACE" -l job-name=jump-seed | tail -n 20 || true
@@ -247,8 +291,8 @@ jobs:
                 exit 1
                 ;;
             esac
-            sleep 10
+            sleep 3
           done
-          kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --tail=80 || true
+          kubectl logs job/jump-seed -n "$SEED_NAMESPACE" --all-containers --tail=80 || true
           echo "::error::The seed Job did not finish within 30 minutes."
           exit 1

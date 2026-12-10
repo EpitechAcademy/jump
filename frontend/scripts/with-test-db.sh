@@ -29,6 +29,11 @@
 # is not a scoping bug in the aggregate: it is two lifecycles in one database,
 # the same mistake as the worktrees, one level down.
 #
+# And per vitest worker, one level further down, but not here: the integration
+# project clones the database this script migrates once per worker
+# (`src/lib/server/services/__integration__/workerDatabases.ts`), so for that
+# suite the name derived here is the template its workers start from.
+#
 # `assertTestDatabase()` still passes on every name produced here: it looks for
 # the substring `jump_test`, which every name below carries.
 set -eu

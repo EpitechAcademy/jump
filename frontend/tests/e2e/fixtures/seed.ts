@@ -506,13 +506,15 @@ export async function seedE2eData(): Promise<void> {
     });
   }
 
-  // Signed like the two above, each enrolled only in an event weeks ago on
-  // their campus: nothing of their own to come, so the hero speaks for the
-  // campus, the camp it points at for one, the « toute l'année » invitation
-  // for the other.
+  // Signed like the two above, each enrolled in one event of their campus.
+  // Two of them only in an event weeks ago: nothing of their own to come, so
+  // the hero speaks for the campus, the camp it points at for one, the « toute
+  // l'année » invitation for the other. The third in today's event, the one
+  // whose activity the activity spec enters and is rewarded for.
   for (const [account, eventId, campusId] of [
     [E2E.talentInvited, E2E.pastEventId, E2E.campusId],
     [E2E.talentGeneric, E2E.genericPastEventId, E2E.genericCampusId],
+    [E2E.talentWorkshop, E2E.eventId, E2E.campusId],
   ] as const) {
     await prisma.bauth_user.create({
       data: {

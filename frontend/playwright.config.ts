@@ -33,14 +33,23 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
+  // No retry, in CI or anywhere. A spec that fails and then passes is a race
+  // to fix (#569), and a retry would turn it green without saying so. Several
+  // specs could not be rescued by one anyway: the setup project does not run
+  // again, so a second attempt opens on the rows the first one wrote.
+  retries: 0,
+  // Playwright's default worker count, in CI as on a developer's machine, so
+  // the run that gates the merge is the parallel run every `verify` already
+  // makes. What a spec writes must not be what another spec reads while it
+  // runs: when it would be, the writer gets an identity of its own
+  // (`talentBadged`, `talentAsked`, `talentWorkshop` in `fixtures/identities.ts`).
   reporter: process.env.CI
     ? [['github'], ['list'], ['html', { open: 'never' }]]
     : [['list'], ['html', { open: 'never' }]],
   use: {
     baseURL: BASE_URL,
-    trace: 'on-first-retry',
+    // With no retry, the trace of the run that failed is the only one there is.
+    trace: 'retain-on-failure',
   },
 
   projects: [

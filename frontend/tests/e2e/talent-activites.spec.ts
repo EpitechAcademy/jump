@@ -33,7 +33,7 @@ function signedCallback(body: string): Record<string, string> {
 }
 
 test.describe('un talent inscrit à un événement qui propose une activité', () => {
-  test.use({ storageState: storageStatePath(E2E.talentReady.email) });
+  test.use({ storageState: storageStatePath(E2E.talentWorkshop.email) });
 
   test('voit l’activité du jour en tête, puis ses XP au retour sur l’onglet', async ({
     page,
@@ -81,7 +81,7 @@ test.describe('un talent inscrit à un événement qui propose une activité', (
     const body = JSON.stringify({
       instanceSlug: E2E.workshopInstanceSlug,
       contentSlug: E2E.workshopSlug,
-      talentId: E2E.talentReady.talentId,
+      talentId: E2E.talentWorkshop.talentId,
       solvedSteps: 5,
       totalSteps: 10,
       isComplete: false,
