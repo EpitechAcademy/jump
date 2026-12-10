@@ -52,6 +52,10 @@ export default defineConfig((env) =>
               // Postgres every worktree on the machine shares, and its
               // connection ceiling, not the CPU, is what runs out first.
               maxWorkers: 4,
+              // A run that selects both projects (a bare `vitest run`, an
+              // editor's "run all") refuses two worker counts in one group, so
+              // this project runs in a group of its own, after `unit`.
+              sequence: { groupOrder: 1 },
               globalSetup: [
                 'src/lib/server/services/__integration__/workerDatabases.ts',
               ],
