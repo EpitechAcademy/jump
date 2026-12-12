@@ -20,13 +20,16 @@ import { outboundTrapped } from '#lib/server/outbound.ts';
 const DOMAIN = '@loadtest.invalid';
 
 /**
- * The single hard gate shared by every /api/test/* handler (login-as included):
- *   - 404 in production, whatever the environment carries. Production is the
- *     one environment that sends for real (`outboundTrapped`), and that switch
- *     is bound to the environment, never to the data. "Never set the secret in
- *     production" used to be a line in `load/README.md` and nothing more, while
- *     the secret alone opens a session on any account, an admin's included
- *     (#577).
+ * The single hard gate shared by every /api/test/* handler (login-as included),
+ * and the one description of it: docs and route headers point here.
+ *   - 404 wherever outbound sends for real (`OUTBOUND_MODE=real`, read through
+ *     `outboundTrapped`), whatever else is set. Only production sets it, and it
+ *     is bound to the environment, never to the data. The secret alone opens a
+ *     session on any account, an admin's included, and "never set it in
+ *     production" used to be a line in `load/README.md` and nothing more
+ *     (#577). This backs that rule up and does not replace it: an unset or
+ *     mistyped `OUTBOUND_MODE` reads as trapped, so a production pod missing
+ *     it would serve these routes again if it also carried the secret.
  *   - 404 unless LOAD_TEST_SECRET is set server-side.
  *   - 401 unless the bearer token matches it (`bearerMatches`, the comparison
  *     every machine secret shares).
