@@ -11,5 +11,7 @@
 # Both stay overridable from the environment, for a fork or a test repository.
 
 JUMP_REPO="${JUMP_REPO:-EpitechAcademy/jump}"
-# The board belongs to the organisation that owns the repository.
+# The board belongs to the organisation that owns the repository, so overriding
+# JUMP_REPO alone moves the board too: set JUMP_PROJECT_OWNER as well to keep
+# the organisation's.
 JUMP_PROJECT_OWNER="${JUMP_PROJECT_OWNER:-${JUMP_REPO%%/*}}"
