@@ -110,8 +110,11 @@ fi
 # saying so. Pushing an already-pushed branch is a no-op.
 git push -u origin "$BRANCH"
 
+# `--head` named, never inferred: gh reads the head's owner off the `origin`
+# URL, and a clone made before the organisation's rename still names the old
+# one, which GraphQL cannot resolve (`Head sha can't be blank`, #579).
 # shellcheck disable=SC2086
-url=$(gh pr create --repo "$REPO" --base "$BASE" $DRAFT \
+url=$(gh pr create --repo "$REPO" --base "$BASE" --head "$BRANCH" $DRAFT \
   --title "$TITLE" --body-file "$BODY_FILE")
 echo "$url"
 
