@@ -57,8 +57,14 @@ const ART_TAGS = [
  * inside the allowlist. None of these forms holds a backslash, a quote, a
  * colon or a function other than a transform's own, so no escape, address or
  * CSS function has a way in. `hint` is how a refusal says what is expected.
+ *
+ * `NUMBER` reads a digit run one way only. Written `\d+\.?\d*`, a run like
+ * `11` also split as `1` then `1`, so a list of numbers ending in a bad value
+ * was retried in every split before being refused: 22 numbers took 308 ms,
+ * each two more multiplied that by 4 to 5, and the pod served nobody
+ * meanwhile (#577).
  */
-const NUMBER = String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
+const NUMBER = String.raw`[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
 const LENGTH = String.raw`${NUMBER}(?:px|em|%)?`;
 const LENGTHS = String.raw`${LENGTH}(?:[\s,]+${LENGTH})*`;
 

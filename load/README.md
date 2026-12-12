@@ -13,7 +13,7 @@ Tests de montée en charge ciblant **preprod** (ou localhost).
 | `GET  /api/test/manifest` | renvoie le pool que k6 échantillonne (talents, staff, events, …) |
 | `POST /api/test/cleanup` | cascade-delete tous les `@loadtest.invalid` |
 
-Les quatre sont **inactifs tant que `LOAD_TEST_SECRET` n'est pas défini côté serveur** (réponse 404 sinon), et exigent un bearer correct (401 sinon). C'est du **code applicatif** : il doit être déployé sur la cible (comme login-as). Un 404 sur seed/manifest = endpoints pas encore déployés.
+Les quatre passent par une seule garde, `assertLoadTestAuth` (`frontend/src/lib/server/services/loadTestService.ts`) : **404 tant que `LOAD_TEST_SECRET` n'est pas défini côté serveur, et toujours sur une cible où `OUTBOUND_MODE=real`** (la prod), puis 401 sans le bon bearer. C'est du **code applicatif** : il doit être déployé sur la cible (comme login-as). Un 404 veut donc dire : endpoints pas encore déployés, secret absent de ce pod, ou cible qui envoie pour de vrai.
 
 ```
 # .env preprod uniquement, JAMAIS en prod
@@ -156,4 +156,4 @@ k6 run --vus 500 --duration 5m load/k6/scenarios/talent-home.js   # ou override 
 
 - `LOAD_TEST_SECRET` = "login as anyone" tant qu'il est actif. À **désactiver** côté serveur entre campagnes de test.
 - Talents seedés taggés `@loadtest.invalid` → faciles à purger.
-- Ne **jamais** activer `LOAD_TEST_SECRET` en production.
+- Ne **jamais** activer `LOAD_TEST_SECRET` en production. Le refus sur `OUTBOUND_MODE=real` (plus haut) n'est qu'un filet : un pod de prod sans cette variable servirait de nouveau ces routes.
