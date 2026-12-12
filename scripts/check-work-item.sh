@@ -24,12 +24,13 @@
 # section. Every other failure is a merge blocker.
 set -uo pipefail
 
-REPO="${JUMP_REPO:-Manta-Epitech-Academy/jump}"
-
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/work-item-lib.sh
 . "$SCRIPT_DIR/work-item-lib.sh"
 . "$SCRIPT_DIR/work-item-sections.sh"
+# shellcheck source=scripts/repo-lib.sh
+. "$SCRIPT_DIR/repo-lib.sh"
+REPO="$JUMP_REPO"
 
 BRANCH=""
 BASE=""

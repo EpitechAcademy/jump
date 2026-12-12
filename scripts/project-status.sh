@@ -15,9 +15,12 @@
 # organisation project, so in CI this runs with a PAT (see board-sync.yml).
 set -euo pipefail
 
-OWNER="${JUMP_PROJECT_OWNER:-Manta-Epitech-Academy}"
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=scripts/repo-lib.sh
+. "$SCRIPT_DIR/repo-lib.sh"
+OWNER="$JUMP_PROJECT_OWNER"
 NUMBER="${JUMP_PROJECT_NUMBER:-1}"
-REPO="${JUMP_REPO:-Manta-Epitech-Academy/jump}"
+REPO="$JUMP_REPO"
 
 issue="${1:-}"
 status="${2:-}"

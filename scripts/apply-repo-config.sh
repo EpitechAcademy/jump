@@ -16,7 +16,10 @@
 # to .ship/ before anything is written, so a mistake is recoverable.
 set -uo pipefail
 
-REPO="${JUMP_REPO:-Manta-Epitech-Academy/jump}"
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=scripts/repo-lib.sh
+. "$SCRIPT_DIR/repo-lib.sh"
+REPO="$JUMP_REPO"
 ROOT=$(git rev-parse --show-toplevel)
 CONFIG="$ROOT/.github/settings/repo-config.json"
 

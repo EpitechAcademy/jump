@@ -12,7 +12,7 @@ paths:
 # The Salesforce worker contract
 
 Six routes, one caller, and a second repository on the other end
-([`jump-sf-worker`](https://github.com/Manta-Epitech-Academy/jump-sf-worker)). The
+([`jump-sf-worker`](https://github.com/EpitechAcademy/jump-sf-worker)). The
 worker is **driven by Jump and stateless**: a k8s CronJob wakes it every minute
 (the schedule lives in `jump-k3s`, mirrored here by `SYNC_WORKER_TICK_MINUTES`), it
 asks what to do, obeys, and reports. It holds no configuration, no cadence
