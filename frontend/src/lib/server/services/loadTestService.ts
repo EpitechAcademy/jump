@@ -4,6 +4,7 @@ import { LOAD_TEST_SECRET } from '$app/env/private';
 import { can } from '#lib/domain/permissions.ts';
 import { prisma } from '#lib/server/db.ts';
 import { bearerMatches } from '#lib/server/auth/bearerSecret.ts';
+import { outboundTrapped } from '#lib/server/outbound.ts';
 
 /**
  * Server-side load-test plumbing. The whole point is that a load-test driver
@@ -20,13 +21,19 @@ const DOMAIN = '@loadtest.invalid';
 
 /**
  * The single hard gate shared by every /api/test/* handler (login-as included):
- *   - 404 unless LOAD_TEST_SECRET is set server-side (invisible in prod).
+ *   - 404 in production, whatever the environment carries. Production is the
+ *     one environment that sends for real (`outboundTrapped`), and that switch
+ *     is bound to the environment, never to the data. "Never set the secret in
+ *     production" used to be a line in `load/README.md` and nothing more, while
+ *     the secret alone opens a session on any account, an admin's included
+ *     (#577).
+ *   - 404 unless LOAD_TEST_SECRET is set server-side.
  *   - 401 unless the bearer token matches it (`bearerMatches`, the comparison
  *     every machine secret shares).
  * Call first in every handler so the gate lives in exactly one place.
  */
 export function assertLoadTestAuth(request: Request): void {
-  if (!LOAD_TEST_SECRET) throw error(404, 'Not Found');
+  if (!outboundTrapped() || !LOAD_TEST_SECRET) throw error(404, 'Not Found');
   if (!bearerMatches(request, LOAD_TEST_SECRET))
     throw error(401, 'Unauthorized');
 }

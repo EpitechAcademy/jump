@@ -156,4 +156,4 @@ k6 run --vus 500 --duration 5m load/k6/scenarios/talent-home.js   # ou override 
 
 - `LOAD_TEST_SECRET` = "login as anyone" tant qu'il est actif. À **désactiver** côté serveur entre campagnes de test.
 - Talents seedés taggés `@loadtest.invalid` → faciles à purger.
-- Ne **jamais** activer `LOAD_TEST_SECRET` en production.
+- Ne **jamais** activer `LOAD_TEST_SECRET` en production. La prod (`OUTBOUND_MODE=real`) répond de toute façon 404 sur chaque route `/api/test/*`, secret posé ou non.

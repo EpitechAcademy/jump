@@ -175,7 +175,9 @@ account creation.
   with `Authorization: Bearer $LOAD_TEST_SECRET`, then paste the returned cookie
   into the browser. No new mechanism and nothing to arm in production: the
   endpoint exists for the load-test driver, 404s unless `LOAD_TEST_SECRET` is set
-  server-side, and `tests/e2e/auth.setup.ts` already mints every role's session
+  server-side and 404s in production whatever is set (`assertLoadTestAuth`, #577:
+  "never set it in production" was a README line, and the secret opens a session
+  on any account), and `tests/e2e/auth.setup.ts` already mints every role's session
   through it for the same reason ("staff authenticate through Microsoft OAuth and
   talents through an emailed OTP, neither of which a headless run can walk").
   The OTP door used to be what stood in for this; it is not a substitute for a
