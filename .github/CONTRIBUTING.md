@@ -125,7 +125,7 @@ scripts/start-work.sh --issue 248 --type feat --slug short-descriptive-name
 ```
 
 One command: it cuts the branch from an up-to-date `dev`, puts the issue on the
-[Jump Roadmap & Releases](https://github.com/orgs/Manta-Epitech-Academy/projects/1) board, and sets it
+[Jump Roadmap & Releases](https://github.com/orgs/EpitechAcademy/projects/1) board, and sets it
 to **In Progress**. Pass `--title` and `--body-file` instead of `--issue` to open the issue and the
 branch in the same call. By hand it is:
 

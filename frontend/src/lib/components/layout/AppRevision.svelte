@@ -19,7 +19,7 @@
 {#if revision}
   {#if link}
     <a
-      href="https://github.com/Manta-Epitech-Academy/jump/commit/{revision}"
+      href="https://github.com/EpitechAcademy/jump/commit/{revision}"
       target="_blank"
       rel="noopener noreferrer"
       class={cn(
