@@ -1421,7 +1421,7 @@ export const ADMIN_API_OPERATIONS = {
         .boolean()
         .optional()
         .describe(
-          "Whether it is a self-guided subject: offered, besides what their event offers, to every talent whose event offers a subject of its own at that moment, so that one who already did the day's subject walks it alone. Its instance must let a talent progress with no supervisor validating steps. The XP go to the event they entered during. False on a new activity; omit to leave it.",
+          "Whether it is a self-guided subject: offered, besides what their event offers, to every talent whose event offers a subject of its own at that moment, so that one who already did the day's subject walks it alone. Its instance must let a talent progress with no supervisor validating steps. The XP go to the event they entered during. Switching it off also closes it to every talent who started it outside an event that offers it as its own: they can no longer continue it, and keep the XP they earned. False on a new activity; omit to leave it.",
         ),
       level: z
         .enum(WORKSHOP_LEVELS)
