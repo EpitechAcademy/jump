@@ -296,6 +296,7 @@ describe('pickHomeHero', () => {
       now,
       enrolled: [camp, stage],
       subjectsNow: [pacman, babel],
+      selfGuidedNow: [],
       highlight: both,
     });
     expect(hero).toMatchObject({
@@ -312,9 +313,31 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [stage],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: both,
       }),
     ).toMatchObject({ kind: 'live', event: { id: 'stage' }, subjects: [] });
+  });
+
+  it('offers the subjects « en autonomie » on a live hero, without changing which one it is', () => {
+    const rayban = activity('rayban', 'stage', {
+      solved: 0,
+      total: 10,
+      startedAt: null,
+    });
+    expect(
+      pickHomeHero({
+        now,
+        enrolled: [stage],
+        subjectsNow: [pacman],
+        selfGuidedNow: [rayban],
+        highlight: both,
+      }),
+    ).toMatchObject({
+      kind: 'live',
+      subjects: [pacman],
+      selfGuided: [rayban],
+    });
   });
 
   it('prefers, of two running events, the one offering a subject now', () => {
@@ -324,6 +347,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [club, stage],
         subjectsNow: [pacman],
+        selfGuidedNow: [],
         highlight: null,
       }),
     ).toMatchObject({ kind: 'live', event: { id: 'stage' } });
@@ -335,6 +359,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [club, camp],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: both,
       }),
     ).toMatchObject({
@@ -355,6 +380,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [today],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: null,
       }),
     ).toMatchObject({ kind: 'enrolled', countdownDays: 0 });
@@ -366,6 +392,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [camp],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: { event: pointedAt('camp', '2026-11-27'), invitation: null },
       }),
     ).toMatchObject({ kind: 'enrolled', event: { id: 'camp' } });
@@ -377,6 +404,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [ended],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: both,
       }),
     ).toMatchObject({
@@ -396,6 +424,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: { event: null, invitation },
       }),
     ).toEqual({ kind: 'generic', invitation, buttonLabel: 'Je m’inscris' });
@@ -407,6 +436,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [ended],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: { event: null, invitation },
       }),
     ).toEqual({ kind: 'generic', invitation, buttonLabel: 'Je m’inscris' });
@@ -418,6 +448,7 @@ describe('pickHomeHero', () => {
         now,
         enrolled: [],
         subjectsNow: [],
+        selfGuidedNow: [],
         highlight: null,
       }),
     ).toBeNull();

@@ -4,13 +4,16 @@
   import CopiedPicture from '#lib/components/talent/CopiedPicture.svelte';
   import StepProgress from '#lib/components/talent/StepProgress.svelte';
   import SubjectVisual from '#lib/components/talent/SubjectVisual.svelte';
-  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+  import * as Collapsible from '#lib/components/ui/collapsible/index.ts';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import CalendarDays from '@lucide/svelte/icons/calendar-days';
+  import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import { resolve } from '$app/paths';
   import { cn } from '#lib/utils.ts';
   import { liveHeroHeader } from '#lib/domain/eventHero.ts';
   import type { HomeHero } from '#lib/domain/talentHome.ts';
+  import { ACTIVITY_ACTION_LABEL } from '#lib/domain/talentParcours.ts';
   import type { WorkshopActivity } from '#lib/domain/workshops.ts';
 
   // The hero of a day the talent is at an event (`live`). On an event day the
@@ -29,6 +32,11 @@
   // it, and a choice is named as one. With no subject at this moment (between
   // two half-days), the hero still says where the talent is, with the way into
   // the event's schedule: the card that used to hold that link is gone (AC11).
+  //
+  // Under all of it, the subjects « en autonomie » (#584): whoever already did
+  // the day's subject opens them and picks one to walk alone. Folded by
+  // default, since most of the room is doing the day's one, and drawn as the
+  // same tiles on the same surface.
   let { hero }: { hero: Extract<HomeHero, { kind: 'live' }> } = $props();
 
   const subjects = $derived(hero.subjects);
@@ -40,6 +48,13 @@
   const categoryColor = $derived(hero.event.categoryColor);
   // One subject gets the hero's two columns; several share it as tiles.
   const lone = $derived(subjects.length === 1 ? subjects[0] : null);
+  const selfGuided = $derived(hero.selfGuided);
+  // « ce sujet » points at the one the hero shows; with a choice or none,
+  // there is no single subject to have done.
+  const selfGuidedLabel = $derived(
+    lone ? 'J’ai déjà fait ce sujet' : 'Sujets en autonomie',
+  );
+  let selfGuidedOpen = $state(false);
 
   let mascotBroken = $state<Record<string, true>>({});
 </script>
@@ -68,18 +83,78 @@
   {/if}
 {/snippet}
 
-{#snippet enter(subject: WorkshopActivity, width: string)}
+{#snippet enter(subject: WorkshopActivity, width: string, label: string)}
   <!-- A form and not a link: entering mints a ticket and opens a
        participation, and `load` runs on speculative hover-preload.
        `target="_blank"` leaves this tab alive for the talent to come back to,
        which is where the XP are celebrated. -->
   <form method="POST" action={`/activites/${subject.slug}`} target="_blank">
     <Button type="submit" variant="neon" class={cn('h-11 w-full px-5', width)}>
-      {buttonLabel}
+      {label}
       <ArrowRight class="size-4" aria-hidden="true" />
       <span class="sr-only">{subject.label} (nouvel onglet)</span>
     </Button>
   </form>
+{/snippet}
+
+{#snippet tile(subject: WorkshopActivity, label: string)}
+  <li
+    class="flex flex-col gap-3 rounded-lg border border-white/15 bg-epi-dark/35 p-3 sm:flex-row sm:items-center sm:gap-5"
+  >
+    <div class="sm:w-2/5 sm:shrink-0">
+      <SubjectVisual activity={subject} {categoryColor} layout="tile" />
+    </div>
+    <div class="flex min-w-0 flex-1 flex-col gap-3">
+      <div class="flex flex-col gap-1">
+        <h4 class="font-heading text-display-s text-white">
+          {subject.label}
+        </h4>
+        {#if subject.cover.tagline}
+          <p class="line-clamp-2 text-sm text-white/80">
+            {subject.cover.tagline}
+          </p>
+        {/if}
+      </div>
+      <div class="mt-auto flex flex-col gap-3">
+        <StepProgress activity={subject} compact />
+        {@render enter(subject, '', label)}
+      </div>
+    </div>
+  </li>
+{/snippet}
+
+{#snippet selfGuidedChoice()}
+  <Collapsible.Root
+    open={selfGuidedOpen}
+    onOpenChange={(open) => (selfGuidedOpen = open)}
+  >
+    <Collapsible.Trigger
+      class={cn(
+        buttonVariants({ variant: 'overlay' }),
+        'h-11 w-full px-5 sm:w-auto',
+      )}
+    >
+      {selfGuidedLabel}
+      <ChevronDown
+        class={cn('size-4 transition-ui', selfGuidedOpen && 'rotate-180')}
+        aria-hidden="true"
+      />
+    </Collapsible.Trigger>
+    <Collapsible.Content class="flex flex-col gap-3 pt-3">
+      <p class="text-sm text-white/80">
+        Choisis un autre sujet à faire de ton côté : tes XP comptent comme sur
+        les autres.
+      </p>
+      <ul class="flex max-h-[40svh] flex-col gap-3 overflow-y-auto">
+        {#each selfGuided as subject (subject.slug)}
+          {@render tile(
+            subject,
+            ACTIVITY_ACTION_LABEL[subject.startedAt ? 'continue' : 'start'],
+          )}
+        {/each}
+      </ul>
+    </Collapsible.Content>
+  </Collapsible.Root>
 {/snippet}
 
 {#snippet planningLink()}
@@ -124,7 +199,7 @@
             {/if}
             <StepProgress activity={lone} />
             <div class="flex flex-col gap-3 sm:flex-row">
-              {@render enter(lone, 'sm:w-auto')}
+              {@render enter(lone, 'sm:w-auto', buttonLabel)}
               {#if planning}
                 {@render planningLink()}
               {/if}
@@ -143,39 +218,17 @@
                every subject the same shape whatever their number. -->
           <ul class="flex flex-col gap-3">
             {#each subjects as subject (subject.slug)}
-              <li
-                class="flex flex-col gap-3 rounded-lg border border-white/15 bg-epi-dark/35 p-3 sm:flex-row sm:items-center sm:gap-5"
-              >
-                <div class="sm:w-2/5 sm:shrink-0">
-                  <SubjectVisual
-                    activity={subject}
-                    {categoryColor}
-                    layout="tile"
-                  />
-                </div>
-                <div class="flex min-w-0 flex-1 flex-col gap-3">
-                  <div class="flex flex-col gap-1">
-                    <h4 class="font-heading text-display-s text-white">
-                      {subject.label}
-                    </h4>
-                    {#if subject.cover.tagline}
-                      <p class="line-clamp-2 text-sm text-white/80">
-                        {subject.cover.tagline}
-                      </p>
-                    {/if}
-                  </div>
-                  <div class="mt-auto flex flex-col gap-3">
-                    <StepProgress activity={subject} compact />
-                    {@render enter(subject, '')}
-                  </div>
-                </div>
-              </li>
+              {@render tile(subject, buttonLabel)}
             {/each}
           </ul>
         {/if}
         {#if planning}
           <div class="flex">{@render planningLink()}</div>
         {/if}
+      {/if}
+
+      {#if selfGuided.length > 0}
+        {@render selfGuidedChoice()}
       {/if}
     </div>
   </PageHero>

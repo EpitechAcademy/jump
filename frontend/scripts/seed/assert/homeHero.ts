@@ -220,6 +220,7 @@ export async function seededHomeHeroStates(
           now,
           enrolled,
           subjectsNow: offered.filter((o) => o.today).map(asActivity),
+          selfGuidedNow: [],
           highlight: latest
             ? (highlightByCampus.get(latest.event.campusId) ?? null)
             : null,

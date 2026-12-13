@@ -42,6 +42,12 @@ export type ParcoursEarned = {
 /** What the talent can do with an activity from the parcours. */
 export type ParcoursActivityAction = 'start' | 'continue';
 
+/** What the way into an activity says, in the parcours and on the hero. */
+export const ACTIVITY_ACTION_LABEL: Record<ParcoursActivityAction, string> = {
+  start: 'Commencer',
+  continue: 'Continuer',
+};
+
 export type ParcoursActivity = {
   slug: string;
   label: string;

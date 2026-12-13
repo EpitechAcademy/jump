@@ -4,11 +4,11 @@
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
   import Star from '@lucide/svelte/icons/star';
   import { UNCATEGORISED_FILL } from '#lib/design/color.ts';
-  import type {
-    Parcours,
-    ParcoursActivity,
-    ParcoursActivityAction,
-    ParcoursEvent,
+  import {
+    ACTIVITY_ACTION_LABEL,
+    type Parcours,
+    type ParcoursActivity,
+    type ParcoursEvent,
   } from '#lib/domain/talentParcours.ts';
   import { cn } from '#lib/utils.ts';
 
@@ -51,8 +51,6 @@
 
   const fr = (n: number) => n.toLocaleString('fr-FR');
   const signed = (n: number) => (n > 0 ? `+${fr(n)}` : fr(n));
-  const actionLabel = (next: ParcoursActivityAction) =>
-    next === 'start' ? 'Commencer' : 'Continuer';
   // A name cut before its last word, so the arrow after it can hold on to it.
   function splitLastWord(label: string): { head: string; last: string } {
     const cut = label.lastIndexOf(' ') + 1;
@@ -81,9 +79,10 @@
           <!-- The arrow rides on the name's last word, which never breaks
                from it: a name that wraps keeps it beside its end. -->
           <span>
-            <span class="sr-only">{`${actionLabel(activity.next)} `}</span><span
-              class="group-hover/open:underline">{name.head}</span
-            ><span class="whitespace-nowrap"
+            <span class="sr-only"
+              >{`${ACTIVITY_ACTION_LABEL[activity.next]} `}</span
+            ><span class="group-hover/open:underline">{name.head}</span><span
+              class="whitespace-nowrap"
               ><span class="group-hover/open:underline">{name.last}</span
               >&nbsp;<ArrowRight
                 class="inline size-3.5 align-[-0.1em] text-primary transition-ui group-hover/open:translate-x-0.5"
