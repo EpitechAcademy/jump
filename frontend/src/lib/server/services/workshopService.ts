@@ -83,12 +83,13 @@ const OFFERED_ACTIVITY_SELECT = {
  * offered through one waits for its activation, and leaves with a
  * deactivation, the XP it earned staying in the ledger.
  *
- * Only the events that offer an activity are read: they are the ones whose own
- * links make rows, and the ones whose subject of the moment opens the subjects
- * « en autonomie » (`selfGuidedOfferingRows`), which are read beside them with
- * the walks the talent already began on one. Their links are read whole even
- * when the entry asks for one `slug`, and filtered after: whether an event has
- * a subject now does not depend on which one is asked for.
+ * The enrolments are read once for both sources. An event's own links make
+ * rows, its subject of the moment opens the subjects « en autonomie »
+ * (`selfGuidedOfferingRows`), and a walk the talent began on one is carried on
+ * through its pinned event only while it is among these enrolments, so a full
+ * sync that deletes the enrolment closes both alike. Their links are read whole
+ * even when the entry asks for one `slug`, and filtered after: whether an event
+ * has a subject now does not depend on which one is asked for.
  */
 async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
   const selfGuidedWhere: Prisma.Workshop_ActivityWhereInput = {
@@ -99,13 +100,7 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
 
   const [enrolments, started, selfGuided, selfGuidedWalks] = await Promise.all([
     prisma.participation.findMany({
-      where: {
-        talentId,
-        event: {
-          ...shownEventWhere,
-          workshops: { some: { activity: { enabled: true } } },
-        },
-      },
+      where: { talentId, event: shownEventWhere },
       select: {
         eventId: true,
         campusId: true,
@@ -139,26 +134,8 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
       select: OFFERED_ACTIVITY_SELECT,
     }),
     prisma.workshop_Participation.findMany({
-      where: {
-        talentId,
-        activity: selfGuidedWhere,
-        // Through the pinned event only while the talent is still enrolled
-        // there, as an event's own activity is offered through `enrolments`:
-        // a full sync that deletes the enrolment closes both alike.
-        event: { ...shownEventWhere, participations: { some: { talentId } } },
-      },
-      select: {
-        activityId: true,
-        eventId: true,
-        campusId: true,
-        event: {
-          select: {
-            date: true,
-            endDate: true,
-            campus: { select: { timezone: true } },
-          },
-        },
-      },
+      where: { talentId, activity: selfGuidedWhere },
+      select: { activityId: true, eventId: true, campusId: true },
     }),
   ]);
 
@@ -214,16 +191,24 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
     }));
   });
 
+  const enrolmentOf = new Map(enrolments.map((e) => [e.eventId, e]));
   const selfGuidedRows = selfGuidedOfferingRows({
     ownRows: eventRows,
     activities: selfGuided,
-    started: selfGuidedWalks.map((walk) => ({
-      activityId: walk.activityId,
-      eventId: walk.eventId,
-      campusId: walk.campusId,
-      eventDate: walk.event.date,
-      status: statusOf(walk.event),
-    })),
+    started: selfGuidedWalks.flatMap((walk) => {
+      const enrolment = enrolmentOf.get(walk.eventId);
+      return enrolment
+        ? [
+            {
+              activityId: walk.activityId,
+              eventId: walk.eventId,
+              campusId: walk.campusId,
+              eventDate: enrolment.event.date,
+              status: statusOf(enrolment.event),
+            },
+          ]
+        : [];
+    }),
   });
 
   return selectWorkshopOfferings(
