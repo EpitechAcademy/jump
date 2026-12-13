@@ -8,11 +8,13 @@ paths:
   - "frontend/src/routes/**/login/**"
   - "frontend/src/routes/**/oauth/**"
   - "frontend/src/routes/api/auth/**"
+  - "frontend/src/routes/api/avatars/**"
   - "frontend/src/routes/api/jobs/**"
   - "frontend/src/lib/server/cronJob.ts"
+  - "frontend/src/lib/server/services/microsoftProfile.ts"
   - "frontend/src/routes/api/test/login-as/**"
   - "frontend/scripts/{accept-invitation,bootstrap-admins}.ts"
-  - "frontend/src/lib/server/services/__integration__/{emailOtpAudience,microsoftOAuthCallback,staffDoor}.integration.test.ts"
+  - "frontend/src/lib/server/services/__integration__/{avatarAccess,emailOtpAudience,microsoftOAuthCallback,staffDoor}.integration.test.ts"
   - "frontend/src/lib/server/services/__integration__/microsoftSignIn.ts"
   - "frontend/tests/e2e/auth.setup.ts"
 ---
@@ -68,6 +70,10 @@ A file named `remote.<ext>` is a remote module to kit wherever it sits, so name 
 ### Machine secrets: one comparison
 
 `/api/*` routes authenticate themselves (`applyRouteGuards` skips them). The env-var credentials a machine sends as `Authorization: Bearer …` (`CRON_SECRET`, `WORKER_API_TOKEN`, `LOAD_TEST_SECRET`) are compared by `bearerMatches` / `requireBearerSecret` (`auth/bearerSecret.ts`) and nowhere else: an unset secret refuses everything, the comparison is constant time. A cron job is `export const POST = cronJob(name, run)` (`#lib/server/cronJob.ts`), never a handler that checks the secret itself; `cronJob.gate.test.ts` calls every export under `routes/api/jobs/` without the secret and fails on anything but a 401. The block used to be copied into each job, and the copy is where the `!==` comparison every job carried until 27/05/2026 lived on.
+
+### A file route names its reader
+
+A session is not an authorization. A route under `/api` that streams one person's file (a photo, a signature, a document) decides who may read it, and that decision lives in the module that owns the file, not in the handler: `readAvatar` sits beside `syncMicrosoftAvatar`, which writes the photo. `GET /api/avatars/[userId]` checked only `locals.user`, so a talent read an admin's photo by id (#588); an id that is hard to guess is no gate, since ids show up in staff pages, imports and shared links. A refusal answers 404, like a missing file, so it discloses neither the account nor the file.
 
 ## Auth System
 
