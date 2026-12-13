@@ -20,8 +20,10 @@ export function avatarStorageKey(userId: string): string {
  * across campuses (a note's author, a closing's conductor), so the rule has no
  * campus scope. The owner check is what keeps it from reaching any other
  * photo: a talent's or a guardian's, should one ever be stored, stays its
- * owner's until a product rule says who else sees it. A `StaffProfile` is
- * never deleted, so a former member's notes keep their face.
+ * owner's until a product rule says who else sees it. A member who loses
+ * their role keeps their `StaffProfile`, so their notes keep their face; a
+ * deleted member takes it along (`onDelete: Cascade`), and their notes their
+ * author (`SetNull`), so no screen asks for that photo any more.
  */
 export async function readAvatar(
   viewer: Pick<App.Locals, 'user' | 'staffProfile'>,
