@@ -128,10 +128,14 @@
     open={selfGuidedOpen}
     onOpenChange={(open) => (selfGuidedOpen = open)}
   >
+    <!-- The way in for the few who already did the day's subject, so it
+         stays under the subject's own: `overlay` at `sm`, not the hero's
+         44px row. An invisible hit area gives the thumb the talent space's
+         44px target back, as `CardAction` does. -->
     <Collapsible.Trigger
       class={cn(
-        buttonVariants({ variant: 'overlay' }),
-        'h-11 w-full px-5 sm:w-auto',
+        buttonVariants({ variant: 'overlay', size: 'sm' }),
+        "relative cursor-pointer before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']",
       )}
     >
       {selfGuidedLabel}
@@ -142,8 +146,7 @@
     </Collapsible.Trigger>
     <Collapsible.Content class="flex flex-col gap-3 pt-3">
       <p class="text-sm text-white/80">
-        Choisis un autre sujet à faire de ton côté : tes XP comptent comme sur
-        les autres.
+        Choisis un autre sujet à faire de ton côté.
       </p>
       <ul class="flex max-h-[40svh] flex-col gap-3 overflow-y-auto">
         {#each selfGuided as subject (subject.slug)}

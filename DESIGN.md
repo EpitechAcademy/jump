@@ -679,7 +679,10 @@ competing. Concretely:
 - the screen's heavy action is `buttonNeon` in the hero, in the button's shape
   (`sm` radius, which the talent skin resolves to 12px). Several subjects
   offered at once each carry one, because none may outrank another;
-- any other action on the blue hero is `overlay`, in the same shape;
+- any other action on the blue hero is `overlay`, in the same shape. One kept
+  for a minority of talents (the subjects en autonomie, for whoever already did
+  the day's subject) takes the `sm` size, with an invisible hit area back to
+  44px, so it never weighs as much as the way into the day's subject;
 - an action on a card (Mon parcours, the training, the news, the feedback
   banner) is `CardAction`: the 2027 mockup's tinted pill, `primary` at 10% under
   Plex semibold `primary` text and its arrow, fully rounded. The mockup draws
