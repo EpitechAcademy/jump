@@ -11,9 +11,10 @@ paths:
   - "frontend/src/routes/api/avatars/**"
   - "frontend/src/routes/api/jobs/**"
   - "frontend/src/lib/server/cronJob.ts"
+  - "frontend/src/lib/server/services/microsoftProfile.ts"
   - "frontend/src/routes/api/test/login-as/**"
   - "frontend/scripts/{accept-invitation,bootstrap-admins}.ts"
-  - "frontend/src/lib/server/services/__integration__/{emailOtpAudience,microsoftOAuthCallback,staffDoor}.integration.test.ts"
+  - "frontend/src/lib/server/services/__integration__/{avatarAccess,emailOtpAudience,microsoftOAuthCallback,staffDoor}.integration.test.ts"
   - "frontend/src/lib/server/services/__integration__/microsoftSignIn.ts"
   - "frontend/tests/e2e/auth.setup.ts"
 ---
