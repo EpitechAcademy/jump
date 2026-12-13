@@ -122,6 +122,7 @@ const PARAMS_THAT_NAME_NOTHING = new Set([
   // Flags, windows and sizes.
   'intervalMinutes',
   'enabled',
+  'selfGuided',
   'archived',
   'text',
   'startsOn',

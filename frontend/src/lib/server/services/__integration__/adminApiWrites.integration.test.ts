@@ -2021,6 +2021,31 @@ describe('admin API writes (integration)', () => {
       });
     });
 
+    it('makes a subject self-guided, leaves it so when a call does not say, and reads it back', async () => {
+      expect((await activityRead()).selfGuided).toBe(false);
+
+      const marked = await call(postWorkshop, writeSecret, {
+        slug: subject,
+        selfGuided: true,
+      });
+      expect(marked.status).toBe(200);
+      expect(marked.payload.before).toMatchObject({ selfGuided: false });
+      expect(marked.payload.after).toMatchObject({ selfGuided: true });
+
+      const relabelled = await call(postWorkshop, writeSecret, {
+        slug: subject,
+        label: 'Sujet de catalogue',
+      });
+      expect(relabelled.payload.after).toMatchObject({ selfGuided: true });
+      expect((await activityRead()).selfGuided).toBe(true);
+
+      const unmarked = await call(postWorkshop, writeSecret, {
+        slug: subject,
+        selfGuided: false,
+      });
+      expect(unmarked.payload.after).toMatchObject({ selfGuided: false });
+    });
+
     it('refuses an unknown domain, and an archived one unless the subject already carries it', async () => {
       const unknown = await call(postWorkshop, writeSecret, {
         slug: subject,

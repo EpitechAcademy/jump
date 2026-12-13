@@ -703,6 +703,8 @@ export type WorkshopActivityRow = {
   /** The slug of the instance serving it now. */
   instance: string;
   enabled: boolean;
+  /** A subject « en autonomie » (#584), in the shape `write_workshop` takes. */
+  selfGuided: boolean;
   attachedEvents: number;
   talentsEntered: number;
   /** How it presents itself on the talent dashboard, as last written. */
@@ -757,6 +759,7 @@ export async function getWorkshops(): Promise<Workshops> {
         slug: true,
         label: true,
         enabled: true,
+        selfGuided: true,
         instance: { select: { slug: true, supervisorCode: true } },
         _count: { select: { events: true, participations: true } },
         tagline: true,
@@ -791,6 +794,7 @@ export async function getWorkshops(): Promise<Workshops> {
         label: activity.label,
         instance: activity.instance.slug,
         enabled: activity.enabled,
+        selfGuided: activity.selfGuided,
         attachedEvents: activity._count.events,
         talentsEntered: activity._count.participations,
         cover: {
@@ -809,7 +813,7 @@ export async function getWorkshops(): Promise<Workshops> {
           supervisorCode: activity.instance.supervisorCode,
         }),
       })),
-      "Les activités en ligne que Jump sait proposer. Une activité est un contenu servi par une instance. « slug » est la clé stable que prennent les opérations d'écriture sur les activités, et le nom que l'instance donne à ce contenu, « label » le nom que lit un talent, « instance » l'instance qui le sert, « enabled » si l'activité est proposée aujourd'hui, « attachedEvents » le nombre d'événements qui la proposent et « talentsEntered » le nombre de talents qui y sont entrés au moins une fois. « cover » est la façon dont l'activité se présente sur l'accueil des talents, saisie par write_workshop (« cover ») : son accroche (null si elle n'en a pas, l'accueil affiche alors « label ») et ses images, chacune avec l'adresse d'où Jump l'a copiée (« media » le visuel, « poster » l'image fixe, « mascot » la mascotte). « level », « notions » et « domains » sont la façon dont le catalogue des sujets de l'espace dev la présente, saisie par write_workshop : son niveau (« beginner » débutant, « intermediate » intermédiaire, « expert », « all_levels » tous niveaux, null s'il n'est pas renseigné), les notions qu'un talent y travaille, dans l'ordre affiché, et les clés des domaines où elle est rangée. « missingForCatalogue » liste ce qui l'empêche encore d'apparaître dans ce catalogue, vide si elle y apparaît : « enabled » si elle n'est pas proposée, « tagline » sans accroche, « level » sans niveau, « domains » sans domaine, « picture » sans aucune image, « supervisorCode » quand son instance n'a pas de code superviseur (il s'écrit sur l'instance, par write_workshop_instance). Le sujet lui-même (étapes, énoncé) n'est pas ici : il vit dans l'instance.",
+      "Les activités en ligne que Jump sait proposer. Une activité est un contenu servi par une instance. « slug » est la clé stable que prennent les opérations d'écriture sur les activités, et le nom que l'instance donne à ce contenu, « label » le nom que lit un talent, « instance » l'instance qui le sert, « enabled » si l'activité est proposée aujourd'hui, « selfGuided » si c'est un sujet en autonomie, proposé en plus des activités de son événement à tout talent dont un événement proposant des activités est en cours (ses XP vont à l'événement pendant lequel il y est entré), « attachedEvents » le nombre d'événements qui la proposent et « talentsEntered » le nombre de talents qui y sont entrés au moins une fois. « cover » est la façon dont l'activité se présente sur l'accueil des talents, saisie par write_workshop (« cover ») : son accroche (null si elle n'en a pas, l'accueil affiche alors « label ») et ses images, chacune avec l'adresse d'où Jump l'a copiée (« media » le visuel, « poster » l'image fixe, « mascot » la mascotte). « level », « notions » et « domains » sont la façon dont le catalogue des sujets de l'espace dev la présente, saisie par write_workshop : son niveau (« beginner » débutant, « intermediate » intermédiaire, « expert », « all_levels » tous niveaux, null s'il n'est pas renseigné), les notions qu'un talent y travaille, dans l'ordre affiché, et les clés des domaines où elle est rangée. « missingForCatalogue » liste ce qui l'empêche encore d'apparaître dans ce catalogue, vide si elle y apparaît : « enabled » si elle n'est pas proposée, « tagline » sans accroche, « level » sans niveau, « domains » sans domaine, « picture » sans aucune image, « supervisorCode » quand son instance n'a pas de code superviseur (il s'écrit sur l'instance, par write_workshop_instance). Le sujet lui-même (étapes, énoncé) n'est pas ici : il vit dans l'instance.",
     ),
     instances: metric(
       instances.map((instance) => ({

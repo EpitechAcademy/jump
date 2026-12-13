@@ -6,8 +6,9 @@
  * case the activity key exists for: a regular who walked both keeps two rows in
  * their history, under two names.
  *
- * Five activities, four offered and one retired, because `assert/coverage.ts` wants
- * both values of every boolean and the `MinigameConfig.enabled` exemption does
+ * Five activities, four offered and one retired, two of the offered ones « en
+ * autonomie » (#584), because `assert/coverage.ts` wants both values of every
+ * boolean and the `MinigameConfig.enabled` exemption does
  * not carry over: that one sits outside the wipe and its value depends on the
  * history of the database, while these are removed and rewritten on every full
  * run.
@@ -106,6 +107,11 @@ export type WorkshopSpec = {
   readonly instance: WorkshopInstanceSpec;
   readonly enabled: boolean;
   /**
+   * A subject « en autonomie » (#584), offered to every talent at a running
+   * event of activities besides what the event offers.
+   */
+  readonly selfGuided: boolean;
+  /**
    * What each step is worth in CTFd, so in XP, in the order a talent walks
    * them: one entry per step, so their count is the subject's `totalSteps`. A
    * seeded participation is worth the sum of the steps it validated
@@ -136,6 +142,7 @@ export const WORKSHOPS: readonly WorkshopSpec[] = [
     label: 'Pacman IA',
     instance: WORKSHOP_INSTANCES.season,
     enabled: true,
+    selfGuided: false,
     // Pacman's path as CTFd prices it on the Halloween 2026 instance, read on
     // 2026-11-17 (PROFILE.md, « Activités en ligne »): part 1 (decision
     // tree), then part 2 (state machine), bonus challenges left out.
@@ -162,6 +169,7 @@ export const WORKSHOPS: readonly WorkshopSpec[] = [
     label: 'Discover Linux',
     instance: WORKSHOP_INSTANCES.season,
     enabled: false,
+    selfGuided: false,
     stepValues: evenSteps(12, 10),
     tagline: null,
     images: [{ kind: 'poster', file: 'terminal.png' }],
@@ -177,6 +185,7 @@ export const WORKSHOPS: readonly WorkshopSpec[] = [
     label: 'Santa Shooter',
     instance: WORKSHOP_INSTANCES.santa,
     enabled: true,
+    selfGuided: true,
     stepValues: evenSteps(31, 50),
     tagline: null,
     images: [],
@@ -192,6 +201,7 @@ export const WORKSHOPS: readonly WorkshopSpec[] = [
     label: 'BabelShip',
     instance: WORKSHOP_INSTANCES.campus,
     enabled: true,
+    selfGuided: false,
     stepValues: evenSteps(8, 30),
     tagline: 'Fais parler des navires qui n’ont pas la même langue',
     images: [{ kind: 'poster', file: 'navires.png' }],
@@ -205,6 +215,7 @@ export const WORKSHOPS: readonly WorkshopSpec[] = [
     label: 'RayBan',
     instance: WORKSHOP_INSTANCES.campus,
     enabled: true,
+    selfGuided: true,
     stepValues: evenSteps(10, 40),
     tagline: 'Une image 3D, née de simples rayons de lumière',
     images: [{ kind: 'mascot', file: 'rayon.png' }],
@@ -284,6 +295,7 @@ export async function seedWorkshops(
       level: workshop.level,
       notions: [...workshop.notions],
       enabled: workshop.enabled,
+      selfGuided: workshop.selfGuided,
       createdAt: anchor,
       updatedAt: anchor,
     })),
