@@ -25,7 +25,9 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/work-item-lib.sh
 . "$SCRIPT_DIR/work-item-lib.sh"
 
-REPO="${JUMP_REPO:-Manta-Epitech-Academy/jump}"
+# shellcheck source=scripts/repo-lib.sh
+. "$SCRIPT_DIR/repo-lib.sh"
+REPO="$JUMP_REPO"
 
 ISSUE=""; TITLE=""; BODY_FILE=""; TYPE=""; SLUG=""; LABEL="enhancement"; BASE="dev"
 

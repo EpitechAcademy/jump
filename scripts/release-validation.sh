@@ -25,7 +25,9 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/work-item-sections.sh
 . "$SCRIPT_DIR/work-item-sections.sh"
 
-REPO="${JUMP_REPO:-Manta-Epitech-Academy/jump}"
+# shellcheck source=scripts/repo-lib.sh
+. "$SCRIPT_DIR/repo-lib.sh"
+REPO="$JUMP_REPO"
 SOURCE="dev"
 TARGET="staging"
 LIMIT=100
