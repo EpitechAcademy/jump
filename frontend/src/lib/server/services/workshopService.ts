@@ -84,18 +84,17 @@ const OFFERED_ACTIVITY_SELECT = {
  * deactivation, the XP it earned staying in the ledger.
  *
  * Only the events that offer an activity are read: they are the ones whose own
- * links make rows, and the ones that open the subjects « en autonomie »
- * (`selfGuidedOfferingRows`), which are read beside them with the walks the
- * talent already began on one.
+ * links make rows, and the ones whose subject of the moment opens the subjects
+ * « en autonomie » (`selfGuidedOfferingRows`), which are read beside them with
+ * the walks the talent already began on one. Their links are read whole even
+ * when the entry asks for one `slug`, and filtered after: whether an event has
+ * a subject now does not depend on which one is asked for.
  */
 async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
-  const activityWhere: Prisma.Workshop_ActivityWhereInput = {
-    enabled: true,
-    ...(slug ? { slug } : {}),
-  };
   const selfGuidedWhere: Prisma.Workshop_ActivityWhereInput = {
-    ...activityWhere,
+    enabled: true,
     selfGuided: true,
+    ...(slug ? { slug } : {}),
   };
 
   const [enrolments, started, selfGuided, selfGuidedWalks] = await Promise.all([
@@ -117,7 +116,7 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
             endDate: true,
             campus: { select: { timezone: true } },
             workshops: {
-              where: { activity: activityWhere },
+              where: { activity: { enabled: true } },
               select: {
                 position: true,
                 labelOverride: true,
@@ -213,13 +212,7 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
   });
 
   const selfGuidedRows = selfGuidedOfferingRows({
-    enrolments: enrolments.map((enrolment) => ({
-      eventId: enrolment.eventId,
-      campusId: enrolment.campusId,
-      eventDate: enrolment.event.date,
-      status: statusOf(enrolment.event),
-      shownInDevSpace: enrolment.shownInDevSpace,
-    })),
+    ownRows: eventRows,
     activities: selfGuided,
     started: selfGuidedWalks.map((walk) => ({
       activityId: walk.activityId,
@@ -231,7 +224,10 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
   });
 
   return selectWorkshopOfferings(
-    [...eventRows, ...selfGuidedRows],
+    [
+      ...eventRows.filter((own) => !slug || own.activity.slug === slug),
+      ...selfGuidedRows,
+    ],
     new Set(started.map((row) => row.activityId)),
   );
 }

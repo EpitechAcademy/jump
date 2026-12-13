@@ -1,9 +1,9 @@
 /**
  * The subjects « en autonomie » walked, placed (#584).
  *
- * A self-guided subject is offered to whoever is at a running event that
- * offers activities, besides that event's own, and the walk is pinned to the
- * event the talent entered during. No draw places one: the feature has no
+ * A self-guided subject is offered beside the subject of the moment of a
+ * talent's event, and the walk is pinned to the event the talent entered
+ * during. No draw places one: the feature has no
  * production figure yet to draw from (`PROFILE.md` measures the event's own
  * subjects only), and a state with no measure is placed, never drawn
  * (`.claude/rules/seed.md`). So two talents, one per state the screens tell

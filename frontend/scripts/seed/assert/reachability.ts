@@ -42,6 +42,9 @@ import {
   getEventStatus,
   getLifecycleBounds,
 } from '../../../src/lib/domain/eventLifecycle';
+import { isOfferedNow } from '../../../src/lib/domain/workshops';
+import { dbDateToKey } from '../../../src/lib/domain/eventPresence';
+import { clockAt, toDateKey } from '../../../src/lib/domain/planningTime';
 
 export async function reachabilityFailures(
   prisma: PrismaClient,
@@ -601,10 +604,10 @@ export async function reachabilityFailures(
 
   // A subject « en autonomie » walked outside its event's own subjects (#584).
   // The entry gate offers one only through an enrolment the dev space shows,
-  // on an event an admin activated, that offers an enabled activity and ran
-  // on the day the talent entered (`selfGuidedOfferingRows`), and the walk is
-  // pinned to that event: anything else is a walk the gate would have
-  // refused. And both states the screens tell apart need one: under way (the
+  // on an event an admin activated, running and offering a subject of its
+  // own at the moment the talent entered (`selfGuidedOfferingRows`), and the
+  // walk is pinned to that event: anything else is a walk the gate would
+  // have refused. And both states the screens tell apart need one: under way (the
   // hero's list offers it again) and over (only « Mon parcours » keeps it).
   const selfGuidedWalks = await prisma.workshop_Participation.findMany({
     where: {
@@ -625,6 +628,8 @@ export async function reachabilityFailures(
           workshops: {
             select: {
               activityId: true,
+              day: true,
+              slot: true,
               activity: { select: { enabled: true } },
             },
           },
@@ -646,13 +651,26 @@ export async function reachabilityFailures(
           event,
           getLifecycleBounds(event.campus.timezone, firstEnteredAt),
         ) === 'ongoing';
-      const offersActivities = event.workshops.some((w) => w.activity.enabled);
+      const { timezone } = event.campus;
+      const { hour, minute } = clockAt(firstEnteredAt, timezone);
+      const clock = {
+        today: toDateKey(firstEnteredAt, timezone),
+        minutes: hour * 60 + minute,
+      };
+      const subjectOn = event.workshops.some(
+        (w) =>
+          w.activity.enabled &&
+          isOfferedNow(
+            { day: w.day === null ? null : dbDateToKey(w.day), slot: w.slot },
+            clock,
+          ),
+      );
       const shownEnrolment = event.participations.some(
         (p) => p.talentId === talentId && p.shownInDevSpace,
       );
       return !(
         enteredDuring &&
-        offersActivities &&
+        subjectOn &&
         shownEnrolment &&
         isEventShown(event)
       );
@@ -660,7 +678,7 @@ export async function reachabilityFailures(
   );
   if (unreachableWalks.length > 0)
     failures.push(
-      `${unreachableWalks.length} sujets en autonomie faits hors d'un événement en cours qui propose des activités, sur une inscription affichée d'un événement activé : l'entrée les aurait refusés`,
+      `${unreachableWalks.length} sujets en autonomie commencés sans un sujet de l'événement proposé à ce moment, ou hors d'une inscription affichée à un événement activé : l'entrée les aurait refusés`,
     );
   const selfGuidedStatuses = new Set(
     outsideItsEvent.map(({ event }) =>

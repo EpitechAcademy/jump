@@ -160,25 +160,39 @@ describe('selectWorkshopOfferings', () => {
 describe('the subjects « en autonomie »', () => {
   const rayban = { id: 'rayban' };
   const santa = { id: 'santa' };
-  const enrolment = (
+  /** One of an event's own subjects, as `offeredWorkshops` reads it. */
+  const own = (
     eventId: string,
     status: EventLifecycleStatus,
-    shownInDevSpace = true,
+    offeredNow: boolean,
   ) => ({
     eventId,
     campusId: 'lille',
     eventDate: new Date('2026-10-28T00:00:00Z'),
     status,
-    shownInDevSpace,
+    offeredNow,
+  });
+  const walk = (activityId: string, status: EventLifecycleStatus) => ({
+    activityId,
+    eventId: 'club',
+    campusId: 'lille',
+    eventDate: new Date('2026-09-16T00:00:00Z'),
+    status,
   });
 
-  it('are opened by a running event the talent is shown at, and by no other', () => {
+  it('are opened by an event offering a subject of its own now, and by no other', () => {
     const rows = selfGuidedOfferingRows({
-      enrolments: [
-        enrolment('club', 'ongoing'),
-        enrolment('masked', 'ongoing', false),
-        enrolment('camp', 'upcoming'),
-        enrolment('forum', 'past'),
+      ownRows: [
+        own('club', 'ongoing', true),
+        // Two of its subjects on now open the list once.
+        own('club', 'ongoing', true),
+        // Its subject is for another moment: a visit, a talk, lunch.
+        own('stage', 'ongoing', false),
+        // `offeredNow` already says false for an enrolment the dev space
+        // masks; a past or coming event offers nothing now either.
+        own('masked', 'ongoing', false),
+        own('camp', 'upcoming', true),
+        own('forum', 'past', true),
       ],
       activities: [rayban, santa],
       started: [],
@@ -192,24 +206,12 @@ describe('the subjects « en autonomie »', () => {
 
   it('stay offered through the event a started one is pinned to, once it is over', () => {
     const rows = selfGuidedOfferingRows({
-      enrolments: [],
+      ownRows: [],
       activities: [rayban, santa],
       started: [
-        {
-          activityId: 'santa',
-          eventId: 'club',
-          campusId: 'lille',
-          eventDate: new Date('2026-09-16T00:00:00Z'),
-          status: 'past',
-        },
+        walk('santa', 'past'),
         // A walk on a subject no longer self-guided is not one of these.
-        {
-          activityId: 'pacman',
-          eventId: 'club',
-          campusId: 'lille',
-          eventDate: new Date('2026-09-16T00:00:00Z'),
-          status: 'past',
-        },
+        walk('pacman', 'past'),
       ],
     });
     expect(rows).toEqual([
@@ -221,10 +223,10 @@ describe('the subjects « en autonomie »', () => {
     ]);
   });
 
-  it('are open now while their event runs, and never the day’s subject', () => {
+  it('are open now while their event offers a subject now, and never the day’s subject', () => {
     const [open] = selectWorkshopOfferings(
       selfGuidedOfferingRows({
-        enrolments: [enrolment('club', 'ongoing')],
+        ownRows: [own('club', 'ongoing', true)],
         activities: [rayban],
         started: [],
       }),
@@ -232,11 +234,23 @@ describe('the subjects « en autonomie »', () => {
     );
     expect(open).toMatchObject({ today: false, selfGuidedNow: true });
 
+    // Started, its event still running but offering no subject at this
+    // moment: it waits among the other activities, as the event's own does.
+    const [between] = selectWorkshopOfferings(
+      selfGuidedOfferingRows({
+        ownRows: [own('club', 'ongoing', false)],
+        activities: [rayban],
+        started: [walk('rayban', 'ongoing')],
+      }),
+      new Set(['rayban']),
+    );
+    expect(between).toMatchObject({ today: false, selfGuidedNow: false });
+
     const [later] = selectWorkshopOfferings(
       selfGuidedOfferingRows({
-        enrolments: [],
+        ownRows: [],
         activities: [rayban],
-        started: [{ ...enrolment('club', 'past'), activityId: 'rayban' }],
+        started: [walk('rayban', 'past')],
       }),
       new Set(['rayban']),
     );
@@ -244,15 +258,15 @@ describe('the subjects « en autonomie »', () => {
   });
 
   it('give way to the event’s own link when the event offers the same subject', () => {
-    const own = offering('rayban', '2026-10-28', 'ongoing', 0, 'club', false);
+    const link = offering('rayban', '2026-10-28', 'ongoing', 0, 'club', false);
     const [self] = selfGuidedOfferingRows({
-      enrolments: [enrolment('club', 'ongoing')],
+      ownRows: [own('club', 'ongoing', true)],
       activities: [rayban],
       started: [],
     });
     for (const rows of [
-      [own, self!],
-      [self!, own],
+      [link, self!],
+      [self!, link],
     ]) {
       expect(selectWorkshopOfferings(rows, none)).toEqual([
         expect.objectContaining({ selfGuided: false, selfGuidedNow: false }),

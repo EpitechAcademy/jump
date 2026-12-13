@@ -5,8 +5,8 @@
 // Bounded to named rows and reversible.
 //
 // Curation (the name a talent reads, the host serving it, whether it is offered,
-// and whether it is offered « en autonomie » to every talent at a running event
-// of activities, #584), presentation (the cover on the talent dashboard) and filing (the level, the
+// and whether it is offered « en autonomie » beside the subject of the moment
+// of a talent's event, #584), presentation (the cover on the talent dashboard) and filing (the level, the
 // notions and the domains the staff's subject catalogue shows) are facets of
 // one activity, so they are fields of one write rather than three tools, and a
 // new activity can be declared with its cover in one call. The host is not a facet

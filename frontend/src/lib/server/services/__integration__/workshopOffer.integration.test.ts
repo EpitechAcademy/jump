@@ -206,8 +206,9 @@ describe('which activities a talent is offered (integration)', () => {
 
 /**
  * The subjects « en autonomie » (#584), read through the same two doors: a
- * talent who already did the day's subject picks one of them alone, on any
- * running event that offers activities, and its XP go to that event.
+ * talent who already did the day's subject picks one of them alone, while
+ * their event offers a subject of its own at that moment, and its XP go to
+ * that event.
  */
 describe('which subjects « en autonomie » a talent is offered (integration)', () => {
   const stamp = Date.now();
@@ -224,7 +225,13 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
   const talents = new Map<string, string>();
   const eventIds = new Map<string, string>();
 
-  async function event(name: string, date: Date, offers: string[]) {
+  async function event(
+    name: string,
+    date: Date,
+    offers: string[],
+    /** The half-day of `date` its subjects are offered on, if not all day. */
+    slot: 'morning' | 'afternoon' | null = null,
+  ) {
     const row = await prisma.event.create({
       data: {
         titre: `${name} ${stamp}`,
@@ -240,6 +247,7 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
           eventId: row.id,
           activityId: activityIds.get(offered)!,
           position,
+          ...(slot ? { day: date, slot } : {}),
         },
       });
     }
@@ -310,9 +318,17 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
     const club = await event('Club', sfDay('2026-10-28'), ['day', 'both']);
     const tomorrow = await event('Demain', sfDay('2026-10-29'), ['day']);
     const forum = await event('Forum', sfDay('2026-10-28'), []);
+    // Its subject is for the afternoon, and NOW is 11:00.
+    const afternoon = await event(
+      'Apres-midi',
+      sfDay('2026-10-28'),
+      ['day'],
+      'afternoon',
+    );
     await talent('at-club', club);
     await talent('tomorrow', tomorrow);
     await talent('at-forum', forum);
+    await talent('morning-off', afternoon);
     await talent('masked', club, false);
   });
 
@@ -341,13 +357,23 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
     });
   });
 
-  it('offers none without a running event of activities, and refuses their entry (AC4)', async () => {
-    for (const name of ['tomorrow', 'at-forum', 'masked']) {
+  it('offers none without a subject of the event on now, and refuses their entry (AC4)', async () => {
+    for (const name of ['tomorrow', 'at-forum', 'morning-off', 'masked']) {
       expect((await shown(name, NOW)).selfGuided).toEqual([]);
       expect(
         await resolveWorkshopEntry(talents.get(name)!, slug('alone'), NOW),
       ).toBe(null);
     }
+  });
+
+  it('opens them with the event’s subject of the moment, and not before', async () => {
+    /** The same Wednesday, 15:00 in Paris: the afternoon's subject is on. */
+    const AFTERNOON = new Date('2026-10-28T14:00:00Z');
+    expect(await shown('morning-off', AFTERNOON)).toEqual({
+      today: [slug('day')],
+      selfGuided: [slug('alone'), slug('both')],
+      activities: [],
+    });
   });
 
   it('pins the XP of a first entry to the running event (AC3), and keeps it theirs once over', async () => {

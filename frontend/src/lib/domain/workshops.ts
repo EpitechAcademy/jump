@@ -258,7 +258,8 @@ export function selectWorkshopOfferings<
     .map((row) => ({
       ...row,
       today: !row.selfGuided && row.status === 'ongoing' && row.offeredNow,
-      selfGuidedNow: row.selfGuided && row.status === 'ongoing',
+      selfGuidedNow:
+        row.selfGuided && row.status === 'ongoing' && row.offeredNow,
     }))
     .sort(
       (a, b) =>
@@ -302,32 +303,37 @@ function outranks(a: Ranked, b: Ranked): boolean {
  * The rows through which the subjects « en autonomie » are offered (#584), for
  * `selectWorkshopOfferings`.
  *
- * - Through every RUNNING event the talent is enrolled in, on an enrolment the
- *   dev space shows, when that event offers activities of its own: the subjects
- *   are the way out for someone who already did the day's one, and a day with
- *   no subject has no « j'ai déjà fait ce sujet ». Nothing is offered before
- *   the event starts, nor once it is over.
+ * - Through every event offering the talent a subject of its own AT THIS
+ *   MOMENT (one of `ownRows` running and `offeredNow`, which already holds the
+ *   enrolment to one the dev space shows). The subjects are a fallback for
+ *   whoever already did the day's one, not a catalogue open for the whole
+ *   event: when the event offers no subject now, something else is on its
+ *   programme (a visit, a talk, lunch), and there is no « j'ai déjà fait ce
+ *   sujet » to say. So the list opens with the event's subject of the moment
+ *   and closes with it.
  * - Through the event a talent's walk is pinned to, for a subject they already
  *   started: what they started stays theirs to carry on, as for an event's own
  *   subject.
  *
- * The caller passes only events an admin activated, and only enrolments whose
- * event offers activities. Each subject sits after the event's own ones, in
- * the order given.
+ * `ownRows` are every activity the talent's events link, whatever subject the
+ * caller is resolving, since whether an event has a subject now does not
+ * depend on which one is asked for. Each self-guided subject sits after the
+ * event's own ones, in the order given.
  *
  * Pure: the caller computes each event's status in its campus timezone.
  */
 export function selfGuidedOfferingRows<A extends { id: string }>({
-  enrolments,
+  ownRows,
   activities,
   started,
 }: {
-  enrolments: readonly {
+  /** The activities the talent's events link, as `selectWorkshopOfferings` reads them. */
+  ownRows: readonly {
     eventId: string;
     campusId: string;
     eventDate: Date;
     status: EventLifecycleStatus;
-    shownInDevSpace: boolean;
+    offeredNow: boolean;
   }[];
   /** The self-guided subjects, in the order they are read. */
   activities: readonly A[];
@@ -349,6 +355,7 @@ export function selfGuidedOfferingRows<A extends { id: string }>({
       eventDate: Date;
       status: EventLifecycleStatus;
     },
+    offeredNow: boolean,
   ) => ({
     activityId: activity.id,
     eventId: via.eventId,
@@ -356,23 +363,30 @@ export function selfGuidedOfferingRows<A extends { id: string }>({
     eventDate: via.eventDate,
     status: via.status,
     position: SELF_GUIDED_POSITION + index,
-    offeredNow: via.status === 'ongoing',
+    offeredNow,
     selfGuided: true,
     slot: null,
     labelOverride: null,
     activity,
   });
 
-  const running = enrolments.filter(
-    (enrolment) => enrolment.shownInDevSpace && enrolment.status === 'ongoing',
+  // One anchor per event, however many of its subjects are on now.
+  const anchors = new Map(
+    ownRows
+      .filter((own) => own.status === 'ongoing' && own.offeredNow)
+      .map((own) => [own.eventId, own]),
   );
   return [
-    ...running.flatMap((enrolment) =>
-      activities.map((activity, index) => row(activity, index, enrolment)),
+    ...[...anchors.values()].flatMap((anchor) =>
+      activities.map((activity, index) => row(activity, index, anchor, true)),
     ),
     ...started.flatMap((walk) => {
       const index = activities.findIndex((a) => a.id === walk.activityId);
-      return index < 0 ? [] : [row(activities[index]!, index, walk)];
+      // Open now only while its event offers a subject: at another moment it
+      // waits among the other activities, as the event's own subject does.
+      return index < 0
+        ? []
+        : [row(activities[index]!, index, walk, anchors.has(walk.eventId))];
     }),
   ];
 }
@@ -476,9 +490,10 @@ export type TalentWorkshops = {
    */
   today: WorkshopActivity[];
   /**
-   * The subjects « en autonomie » open now, through a running event that
-   * offers activities (`selfGuidedOfferingRows`), started or not: the choice
-   * the hero offers beside the day's subject. Empty on any other day.
+   * The subjects « en autonomie » open now, through an event offering a
+   * subject of its own at this moment (`selfGuidedOfferingRows`), started or
+   * not: the choice the hero offers beside the day's subject. Empty whenever
+   * `today` is.
    */
   selfGuided: WorkshopActivity[];
   /**

@@ -49,8 +49,9 @@
   // One subject gets the hero's two columns; several share it as tiles.
   const lone = $derived(subjects.length === 1 ? subjects[0] : null);
   const selfGuided = $derived(hero.selfGuided);
-  // « ce sujet » points at the one the hero shows; with a choice or none,
-  // there is no single subject to have done.
+  // « ce sujet » points at the one the hero shows; with a choice, there is
+  // no single subject to have done. With none, there is no list at all
+  // (`selfGuidedOfferingRows`).
   const selfGuidedLabel = $derived(
     lone ? 'J’ai déjà fait ce sujet' : 'Sujets en autonomie',
   );
