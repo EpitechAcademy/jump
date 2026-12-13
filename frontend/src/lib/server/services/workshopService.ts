@@ -11,7 +11,8 @@
  * the API (`write_workshop`) and only read here.
  *
  * Which activities a talent is offered is ONE rule, `selectWorkshopOfferings`,
- * and both readers go through `offeredWorkshops`: the dashboard that shows them
+ * fed with what their events offer and with the subjects « en autonomie »
+ * (`selfGuidedOfferingRows`, #584), and both readers go through `offeredWorkshops`: the dashboard that shows them
  * and the entry action that lets a talent in. A rule the page applied and the
  * entry did not would be a hidden activity one hand-made POST away.
  */
@@ -21,6 +22,7 @@ import type { Prisma } from '@prisma/client';
 import {
   isOfferedNow,
   selectWorkshopOfferings,
+  selfGuidedOfferingRows,
   workshopCoverUrl,
   type CampusClockReading,
   workshopGrantSourceId,
@@ -57,6 +59,15 @@ export type WorkshopEntry = {
   campusId: string;
 };
 
+/** What an offering carries of its activity, whichever way it is offered. */
+const OFFERED_ACTIVITY_SELECT = {
+  id: true,
+  slug: true,
+  label: true,
+  tagline: true,
+  instance: { select: { slug: true, baseUrl: true } },
+} satisfies Prisma.Workshop_ActivitySelect;
+
 /**
  * Every activity the talent is offered, once each, through the enrolment
  * `selectWorkshopOfferings` resolves it to.
@@ -71,22 +82,25 @@ export type WorkshopEntry = {
  * (`shownEventWhere`, #516): a talent is shown no other event, so an activity
  * offered through one waits for its activation, and leaves with a
  * deactivation, the XP it earned staying in the ledger.
+ *
+ * The enrolments are read once for both sources. An event's own links make
+ * rows, its subject of the moment opens the subjects « en autonomie »
+ * (`selfGuidedOfferingRows`), and a walk the talent began on one is carried on
+ * through its pinned event only while it is among these enrolments, so a full
+ * sync that deletes the enrolment closes both alike. Their links are read whole
+ * even when the entry asks for one `slug`, and filtered after: whether an event
+ * has a subject now does not depend on which one is asked for.
  */
 async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
-  const activityWhere: Prisma.Workshop_ActivityWhereInput = {
+  const selfGuidedWhere: Prisma.Workshop_ActivityWhereInput = {
     enabled: true,
+    selfGuided: true,
     ...(slug ? { slug } : {}),
   };
 
-  const [enrolments, started] = await Promise.all([
+  const [enrolments, started, selfGuided, selfGuidedWalks] = await Promise.all([
     prisma.participation.findMany({
-      where: {
-        talentId,
-        event: {
-          ...shownEventWhere,
-          workshops: { some: { activity: activityWhere } },
-        },
-      },
+      where: { talentId, event: shownEventWhere },
       select: {
         eventId: true,
         campusId: true,
@@ -97,21 +111,13 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
             endDate: true,
             campus: { select: { timezone: true } },
             workshops: {
-              where: { activity: activityWhere },
+              where: { activity: { enabled: true } },
               select: {
                 position: true,
                 labelOverride: true,
                 day: true,
                 slot: true,
-                activity: {
-                  select: {
-                    id: true,
-                    slug: true,
-                    label: true,
-                    tagline: true,
-                    instance: { select: { slug: true, baseUrl: true } },
-                  },
-                },
+                activity: { select: OFFERED_ACTIVITY_SELECT },
               },
             },
           },
@@ -122,16 +128,30 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
       where: { talentId },
       select: { activityId: true },
     }),
+    prisma.workshop_Activity.findMany({
+      where: selfGuidedWhere,
+      orderBy: [{ label: 'asc' }, { slug: 'asc' }],
+      select: OFFERED_ACTIVITY_SELECT,
+    }),
+    prisma.workshop_Participation.findMany({
+      where: { talentId, activity: selfGuidedWhere },
+      select: { activityId: true, eventId: true, campusId: true },
+    }),
   ]);
 
   const boundsByTimezone = new Map<string, LifecycleBounds>();
-  const boundsFor = (timezone: string) => {
+  const statusOf = (event: {
+    date: Date;
+    endDate: Date | null;
+    campus: { timezone: string };
+  }) => {
+    const timezone = event.campus.timezone;
     let bounds = boundsByTimezone.get(timezone);
     if (!bounds) {
       bounds = getLifecycleBounds(timezone, now);
       boundsByTimezone.set(timezone, bounds);
     }
-    return bounds;
+    return getEventStatus(event, bounds);
   };
 
   const clockByTimezone = new Map<string, CampusClockReading>();
@@ -145,43 +165,72 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
     return clock;
   };
 
-  return selectWorkshopOfferings(
-    enrolments.flatMap((enrolment) => {
-      const { event } = enrolment;
-      const timezone = event.campus.timezone;
-      const status = getEventStatus(event, boundsFor(timezone));
-      return event.workshops.map((link) => ({
-        activityId: link.activity.id,
-        eventDate: event.date,
-        position: link.position,
-        status,
-        offeredNow:
-          enrolment.shownInDevSpace &&
-          isOfferedNow(
+  const eventRows = enrolments.flatMap((enrolment) => {
+    const { event } = enrolment;
+    const status = statusOf(event);
+    return event.workshops.map((link) => ({
+      activityId: link.activity.id,
+      eventDate: event.date,
+      position: link.position,
+      status,
+      offeredNow:
+        enrolment.shownInDevSpace &&
+        isOfferedNow(
+          {
+            day: link.day === null ? null : dbDateToKey(link.day),
+            slot: link.slot,
+          },
+          clockFor(event.campus.timezone),
+        ),
+      selfGuided: false,
+      eventId: enrolment.eventId,
+      slot: link.slot,
+      campusId: enrolment.campusId,
+      labelOverride: link.labelOverride,
+      activity: link.activity,
+    }));
+  });
+
+  const enrolmentOf = new Map(enrolments.map((e) => [e.eventId, e]));
+  const selfGuidedRows = selfGuidedOfferingRows({
+    ownRows: eventRows,
+    activities: selfGuided,
+    started: selfGuidedWalks.flatMap((walk) => {
+      const enrolment = enrolmentOf.get(walk.eventId);
+      return enrolment
+        ? [
             {
-              day: link.day === null ? null : dbDateToKey(link.day),
-              slot: link.slot,
+              activityId: walk.activityId,
+              eventId: walk.eventId,
+              campusId: walk.campusId,
+              eventDate: enrolment.event.date,
+              status: statusOf(enrolment.event),
             },
-            clockFor(timezone),
-          ),
-        eventId: enrolment.eventId,
-        slot: link.slot,
-        campusId: enrolment.campusId,
-        labelOverride: link.labelOverride,
-        activity: link.activity,
-      }));
+          ]
+        : [];
     }),
+  });
+
+  return selectWorkshopOfferings(
+    [
+      ...eventRows.filter((own) => !slug || own.activity.slug === slug),
+      ...selfGuidedRows,
+    ],
     new Set(started.map((row) => row.activityId)),
   );
 }
 
-/** What the dashboard renders: today's hero, and every other activity. */
+/**
+ * What the dashboard renders: today's hero, the subjects « en autonomie » open
+ * now, and every other activity.
+ */
 export async function listTalentWorkshops(
   talentId: string,
   now: Date = new Date(),
 ): Promise<TalentWorkshops> {
   const offered = await offeredWorkshops(talentId, now);
-  if (offered.length === 0) return { today: [], activities: [] };
+  if (offered.length === 0)
+    return { today: [], selfGuided: [], activities: [] };
 
   const activityIds = offered.map((o) => o.activityId);
   const [entries, images] = await Promise.all([
@@ -242,7 +291,10 @@ export async function listTalentWorkshops(
 
   return {
     today: offered.filter((o) => o.today).map(toActivity),
-    activities: offered.filter((o) => !o.today).map(toActivity),
+    selfGuided: offered.filter((o) => o.selfGuidedNow).map(toActivity),
+    activities: offered
+      .filter((o) => !o.today && !o.selfGuidedNow)
+      .map(toActivity),
   };
 }
 
@@ -250,7 +302,9 @@ export async function listTalentWorkshops(
  * Whether this talent may enter this activity, and on whose enrolment.
  *
  * `null` is the refusal: no such activity, it is switched off, no enrolment of
- * this talent offers it, or the event offering it has not started yet.
+ * this talent offers it, or the event offering it has not started yet. A
+ * subject « en autonomie » resolves to the running event it is opened
+ * through, which is what a first entry pins its XP to (#584, AC3).
  */
 export async function resolveWorkshopEntry(
   talentId: string,

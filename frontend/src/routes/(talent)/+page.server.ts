@@ -13,7 +13,10 @@ import {
   applyCallback,
 } from '#lib/server/services/minigameService.ts';
 import { loadHomeHero } from '#lib/server/services/talentHomeHero.ts';
-import { activitiesToDoCount } from '#lib/domain/workshops.ts';
+import {
+  activitiesToDoCount,
+  journeyActivities,
+} from '#lib/domain/workshops.ts';
 
 export const load: PageServerLoad = async ({ locals, cookies }) => {
   if (!locals.talent) {
@@ -49,10 +52,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
     );
     // How many activities are left to walk, counted on the « Mon parcours »
     // pill: the list itself lives on that page, the home only suggests one.
-    const toDoCount = activitiesToDoCount([
-      ...workshops.today,
-      ...workshops.activities,
-    ]);
+    const toDoCount = activitiesToDoCount(journeyActivities(workshops));
 
     return {
       student: locals.talent,
@@ -61,7 +61,9 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
       hero,
       toDoCount,
       hasActivities:
-        workshops.today.length > 0 || workshops.activities.length > 0,
+        workshops.today.length > 0 ||
+        workshops.selfGuided.length > 0 ||
+        workshops.activities.length > 0,
       // What the talent earned and has not seen celebrated, played by the
       // duck's stage. Consumes the arrival's one-shot cookie.
       celebrations: await loadPendingCelebrations(

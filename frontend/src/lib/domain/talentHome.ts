@@ -258,6 +258,11 @@ export type HomeHero =
       copy: HeroCopy;
       /** What the event offers at this moment, as equal choices: 0 to n. */
       subjects: WorkshopActivity[];
+      /**
+       * The subjects « en autonomie » open now (#584), for whoever already did
+       * the day's one: 0 to n, behind « J'ai déjà fait ce sujet ».
+       */
+      selfGuided: WorkshopActivity[];
     }
   | {
       kind: 'enrolled';
@@ -420,6 +425,7 @@ export function pickHomeHero({
   now,
   enrolled,
   subjectsNow,
+  selfGuidedNow,
   highlight,
 }: {
   now: Date;
@@ -427,6 +433,11 @@ export function pickHomeHero({
   enrolled: EnrolledEvent[];
   /** The subjects offered right now (`TalentWorkshops.today`). */
   subjectsNow: WorkshopActivity[];
+  /**
+   * The subjects « en autonomie » open now (`TalentWorkshops.selfGuided`).
+   * They ride on a `live` hero and never decide which hero it is.
+   */
+  selfGuidedNow: WorkshopActivity[];
   /** What the campus puts forward, as `getTalentHome` reads it. */
   highlight: TalentHomeHighlight | null;
 }): HomeHero | null {
@@ -459,6 +470,7 @@ export function pickHomeHero({
       event: live.event,
       copy: heroCopy('live', live.event.live.copy),
       subjects: live.subjects,
+      selfGuided: selfGuidedNow,
     };
   }
 

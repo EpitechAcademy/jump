@@ -21,6 +21,7 @@ import { activityWalks } from './activityWalks';
 import { levels } from './levels';
 import { homeHero } from './homeHero';
 import { mascot } from './mascot';
+import { selfGuided } from './selfGuided';
 import type { Scenario } from './types';
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -54,6 +55,8 @@ export const SCENARIOS: readonly Scenario[] = [
   // After every other one, for the same reason: the talents it places draw
   // names, and those draws move nothing before it.
   mascot,
+  // Last, for the same reason again: the two talents it places draw names.
+  selfGuided,
 ];
 
 export type { Scenario };

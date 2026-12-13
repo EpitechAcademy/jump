@@ -42,6 +42,9 @@ import {
   getEventStatus,
   getLifecycleBounds,
 } from '../../../src/lib/domain/eventLifecycle';
+import { isOfferedNow } from '../../../src/lib/domain/workshops';
+import { dbDateToKey } from '../../../src/lib/domain/eventPresence';
+import { clockAt, toDateKey } from '../../../src/lib/domain/planningTime';
 
 export async function reachabilityFailures(
   prisma: PrismaClient,
@@ -597,6 +600,98 @@ export async function reachabilityFailures(
   if (publicWithoutEmail > 0)
     failures.push(
       `${publicWithoutEmail} soumissions publiques sans e-mail, que l'application refuse`,
+    );
+
+  // A subject « en autonomie » walked outside its event's own subjects (#584).
+  // The entry gate offers one only through an enrolment the dev space shows,
+  // on an event an admin activated, running and offering a subject of its
+  // own at the moment the talent entered (`selfGuidedOfferingRows`), and the
+  // walk is pinned to that event: anything else is a walk the gate would
+  // have refused. And both states the screens tell apart need one: under way (the
+  // hero's list offers it again) and over (only « Mon parcours » keeps it).
+  const selfGuidedWalks = await prisma.workshop_Participation.findMany({
+    where: {
+      talentId: { startsWith: 'sd_' },
+      activity: { selfGuided: true },
+    },
+    select: {
+      talentId: true,
+      activityId: true,
+      firstEnteredAt: true,
+      event: {
+        select: {
+          date: true,
+          endDate: true,
+          devActivatedAt: true,
+          modules: { select: { moduleKey: true } },
+          campus: { select: { timezone: true } },
+          workshops: {
+            select: {
+              activityId: true,
+              day: true,
+              slot: true,
+              activity: { select: { enabled: true } },
+            },
+          },
+          participations: {
+            select: { talentId: true, shownInDevSpace: true },
+          },
+        },
+      },
+    },
+  });
+  const outsideItsEvent = selfGuidedWalks.filter(
+    (walk) =>
+      !walk.event.workshops.some((w) => w.activityId === walk.activityId),
+  );
+  const unreachableWalks = outsideItsEvent.filter(
+    ({ talentId, firstEnteredAt, event }) => {
+      const enteredDuring =
+        getEventStatus(
+          event,
+          getLifecycleBounds(event.campus.timezone, firstEnteredAt),
+        ) === 'ongoing';
+      const { timezone } = event.campus;
+      const { hour, minute } = clockAt(firstEnteredAt, timezone);
+      const clock = {
+        today: toDateKey(firstEnteredAt, timezone),
+        minutes: hour * 60 + minute,
+      };
+      const subjectOn = event.workshops.some(
+        (w) =>
+          w.activity.enabled &&
+          isOfferedNow(
+            { day: w.day === null ? null : dbDateToKey(w.day), slot: w.slot },
+            clock,
+          ),
+      );
+      const shownEnrolment = event.participations.some(
+        (p) => p.talentId === talentId && p.shownInDevSpace,
+      );
+      return !(
+        enteredDuring &&
+        subjectOn &&
+        shownEnrolment &&
+        isEventShown(event)
+      );
+    },
+  );
+  if (unreachableWalks.length > 0)
+    failures.push(
+      `${unreachableWalks.length} sujets en autonomie commencés sans un sujet de l'événement proposé à ce moment, ou hors d'une inscription affichée à un événement activé : l'entrée les aurait refusés`,
+    );
+  const selfGuidedStatuses = new Set(
+    outsideItsEvent.map(({ event }) =>
+      getEventStatus(event, getLifecycleBounds(event.campus.timezone, anchor)),
+    ),
+  );
+  if (!selfGuidedStatuses.has('ongoing'))
+    failures.push(
+      "Aucun sujet en autonomie commencé pendant un événement en cours : la liste de l'accueil ne propose jamais « Continuer »",
+    );
+  if (!selfGuidedStatuses.has('past'))
+    failures.push(
+      'Aucun sujet en autonomie fait pendant un événement passé : rien ne montre que « Mon parcours » le garde',
     );
 
   // A badge is told by a page the talent opened (`ackCelebrations`), so one

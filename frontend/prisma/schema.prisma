@@ -2781,6 +2781,12 @@ model Workshop_Activity {
   /// of each subject that carries it.
   notions        String[]                 @default([])
   enabled        Boolean                  @default(true)
+  /// A subject « en autonomie » (#584): offered, besides what their event
+  /// offers, to every talent whose event offers a subject of its own at this
+  /// moment, for whoever already did the day's subject to walk alone. The XP
+  /// go to that event, pinned at the first entry like any other. Written only through
+  /// `write_workshop`; who is offered it is `selfGuidedOfferingRows`.
+  selfGuided     Boolean                  @default(false)
   createdAt      DateTime                 @default(now())
   updatedAt      DateTime                 @updatedAt
 

@@ -190,6 +190,9 @@ export async function seededHomeHeroStates(
               },
               clock,
             ),
+          // The subjects « en autonomie » are left out: they never decide
+          // which kind of hero a talent sees, only what a `live` one offers.
+          selfGuided: false,
           slot: link.slot,
           label: link.labelOverride ?? link.activity.label,
           slug: link.activity.slug,
@@ -217,6 +220,7 @@ export async function seededHomeHeroStates(
           now,
           enrolled,
           subjectsNow: offered.filter((o) => o.today).map(asActivity),
+          selfGuidedNow: [],
           highlight: latest
             ? (highlightByCampus.get(latest.event.campusId) ?? null)
             : null,

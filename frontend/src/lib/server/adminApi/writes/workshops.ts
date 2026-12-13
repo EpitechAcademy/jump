@@ -4,8 +4,9 @@
 // event offers is part of the event's configuration (`write_event_config`).
 // Bounded to named rows and reversible.
 //
-// Curation (the name a talent reads, the host serving it, whether it is offered),
-// presentation (the cover on the talent dashboard) and filing (the level, the
+// Curation (the name a talent reads, the host serving it, whether it is offered,
+// and whether it is offered « en autonomie » beside the subject of the moment
+// of a talent's event, #584), presentation (the cover on the talent dashboard) and filing (the level, the
 // notions and the domains the staff's subject catalogue shows) are facets of
 // one activity, so they are fields of one write rather than three tools, and a
 // new activity can be declared with its cover in one call. The host is not a facet
@@ -185,6 +186,7 @@ async function workshopState(db: Prisma.TransactionClient, slug: string) {
       slug: true,
       label: true,
       enabled: true,
+      selfGuided: true,
       instance: { select: { slug: true } },
       level: true,
       notions: true,
@@ -299,8 +301,8 @@ async function refuseMoveOnceEntered(
  * (anything it omits is removed), `null` removes it, and an omitted `cover`
  * leaves it alone. A picture whose address has not changed keeps the copy
  * already stored (`replacePictures`), so restating the cover to change its
- * tagline downloads nothing. What files it in the catalogue follows the same
- * patch rule: `level` is set or cleared with `null`, `notions` and `domains`
+ * tagline downloads nothing. `selfGuided` is set or left alone, false on a new
+ * activity. What files it in the catalogue follows the same patch rule: `level` is set or cleared with `null`, `notions` and `domains`
  * are each a complete list, and an omitted one is left alone.
  */
 export async function writeWorkshop(params: {
@@ -308,6 +310,7 @@ export async function writeWorkshop(params: {
   instance?: string;
   label?: string;
   enabled?: boolean;
+  selfGuided?: boolean;
   level?: WorkshopLevel | null;
   notions?: string[];
   domains?: string[];
@@ -356,7 +359,14 @@ export async function writeWorkshop(params: {
         "Une nouvelle activité a besoin d'un libellé français (celui que lit un talent sur son accueil) et de l'instance qui la sert (label, instance).",
       );
     }
-    creation = { id, slug, label, instanceId, enabled: params.enabled ?? true };
+    creation = {
+      id,
+      slug,
+      label,
+      instanceId,
+      enabled: params.enabled ?? true,
+      selfGuided: params.selfGuided ?? false,
+    };
   }
   // On an existing activity, only what the call names changes: an omitted
   // `enabled` in particular stays as it stands, so editing a label cannot
@@ -390,7 +400,13 @@ export async function writeWorkshop(params: {
     } else {
       await tx.workshop_Activity.update({
         where: { id },
-        data: { label, instanceId, enabled: params.enabled, ...filing },
+        data: {
+          label,
+          instanceId,
+          enabled: params.enabled,
+          selfGuided: params.selfGuided,
+          ...filing,
+        },
       });
     }
     // A complete set: the links it does not name go.

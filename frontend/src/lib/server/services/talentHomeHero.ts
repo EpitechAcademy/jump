@@ -159,6 +159,7 @@ export async function loadHomeHero(
     now,
     enrolled,
     subjectsNow: workshops.today,
+    selfGuidedNow: workshops.selfGuided,
     highlight: home.highlight,
   });
   return { hero, workshops, home };
