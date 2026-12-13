@@ -3,7 +3,9 @@ import type { EventLifecycleStatus } from './eventLifecycle';
 import {
   activitiesToDoCount,
   isOfferedNow,
+  journeyActivities,
   selectWorkshopOfferings,
+  selfGuidedOfferingRows,
   workshopGrantSourceId,
   workshopSlugFromSourceId,
   type WorkshopActivity,
@@ -25,6 +27,7 @@ const offering = (
   position,
   eventId,
   offeredNow,
+  selfGuided: false,
 });
 
 const none = new Set<string>();
@@ -154,6 +157,110 @@ describe('selectWorkshopOfferings', () => {
   });
 });
 
+describe('the subjects « en autonomie »', () => {
+  const rayban = { id: 'rayban' };
+  const santa = { id: 'santa' };
+  const enrolment = (
+    eventId: string,
+    status: EventLifecycleStatus,
+    shownInDevSpace = true,
+  ) => ({
+    eventId,
+    campusId: 'lille',
+    eventDate: new Date('2026-10-28T00:00:00Z'),
+    status,
+    shownInDevSpace,
+  });
+
+  it('are opened by a running event the talent is shown at, and by no other', () => {
+    const rows = selfGuidedOfferingRows({
+      enrolments: [
+        enrolment('club', 'ongoing'),
+        enrolment('masked', 'ongoing', false),
+        enrolment('camp', 'upcoming'),
+        enrolment('forum', 'past'),
+      ],
+      activities: [rayban, santa],
+      started: [],
+    });
+    expect(rows.map((r) => `${r.activityId}@${r.eventId}`)).toEqual([
+      'rayban@club',
+      'santa@club',
+    ]);
+    expect(rows.every((r) => r.selfGuided && r.offeredNow)).toBe(true);
+  });
+
+  it('stay offered through the event a started one is pinned to, once it is over', () => {
+    const rows = selfGuidedOfferingRows({
+      enrolments: [],
+      activities: [rayban, santa],
+      started: [
+        {
+          activityId: 'santa',
+          eventId: 'club',
+          campusId: 'lille',
+          eventDate: new Date('2026-09-16T00:00:00Z'),
+          status: 'past',
+        },
+        // A walk on a subject no longer self-guided is not one of these.
+        {
+          activityId: 'pacman',
+          eventId: 'club',
+          campusId: 'lille',
+          eventDate: new Date('2026-09-16T00:00:00Z'),
+          status: 'past',
+        },
+      ],
+    });
+    expect(rows).toEqual([
+      expect.objectContaining({
+        activityId: 'santa',
+        eventId: 'club',
+        offeredNow: false,
+      }),
+    ]);
+  });
+
+  it('are open now while their event runs, and never the day’s subject', () => {
+    const [open] = selectWorkshopOfferings(
+      selfGuidedOfferingRows({
+        enrolments: [enrolment('club', 'ongoing')],
+        activities: [rayban],
+        started: [],
+      }),
+      none,
+    );
+    expect(open).toMatchObject({ today: false, selfGuidedNow: true });
+
+    const [later] = selectWorkshopOfferings(
+      selfGuidedOfferingRows({
+        enrolments: [],
+        activities: [rayban],
+        started: [{ ...enrolment('club', 'past'), activityId: 'rayban' }],
+      }),
+      new Set(['rayban']),
+    );
+    expect(later).toMatchObject({ today: false, selfGuidedNow: false });
+  });
+
+  it('give way to the event’s own link when the event offers the same subject', () => {
+    const own = offering('rayban', '2026-10-28', 'ongoing', 0, 'club', false);
+    const [self] = selfGuidedOfferingRows({
+      enrolments: [enrolment('club', 'ongoing')],
+      activities: [rayban],
+      started: [],
+    });
+    for (const rows of [
+      [own, self!],
+      [self!, own],
+    ]) {
+      expect(selectWorkshopOfferings(rows, none)).toEqual([
+        expect.objectContaining({ selfGuided: false, selfGuidedNow: false }),
+      ]);
+    }
+  });
+});
+
 describe('momentOutsideEvent', () => {
   // Wednesday 28 to Friday 30 October 2026, arriving at 14:00 on the first day.
   const camp = eventMoments(
@@ -249,6 +356,19 @@ describe('activitiesToDoCount', () => {
         activity('linux', 12, 12),
       ]),
     ).toBe(2);
+  });
+  it('leaves a subject « en autonomie » never started off the journey', () => {
+    const started = {
+      ...activity('rayban', 1, 10),
+      startedAt: new Date('2026-10-28T10:00:00Z'),
+    };
+    expect(
+      journeyActivities({
+        today: [activity('pacman', 0, 10)],
+        selfGuided: [activity('santa', 0, 0), started],
+        activities: [activity('linux', 2, 12)],
+      }).map((a) => a.slug),
+    ).toEqual(['pacman', 'linux', 'rayban']);
   });
 });
 

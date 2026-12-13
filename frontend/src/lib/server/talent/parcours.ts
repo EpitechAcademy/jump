@@ -2,7 +2,10 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '#lib/server/db.ts';
 import { attendedShownBeforeWhere } from '#lib/domain/attendance.ts';
 import { toDateKey } from '#lib/domain/planningTime.ts';
-import { workshopSlugFromSourceId } from '#lib/domain/workshops.ts';
+import {
+  journeyActivities,
+  workshopSlugFromSourceId,
+} from '#lib/domain/workshops.ts';
 import {
   buildParcours,
   type Parcours,
@@ -93,7 +96,7 @@ export async function loadTalentParcours(
     events.set(row.id, factsOf(row));
   }
 
-  const offered = [...workshops.today, ...workshops.activities];
+  const offered = journeyActivities(workshops);
   const unread = [
     ...new Set(offered.map((a) => a.eventId).filter((id) => !events.has(id))),
   ];

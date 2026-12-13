@@ -2,7 +2,11 @@ import { dateKeyParts } from './eventPresence';
 import { eventPublicName, UNNAMED_EVENT_NAME } from './event';
 import type { DateKey } from './planningTime';
 import { talentDaysLabel, heroEventPhase } from './talentHome';
-import { isActivityFinished, type TalentWorkshops } from './workshops';
+import {
+  isActivityFinished,
+  journeyActivities,
+  type TalentWorkshops,
+} from './workshops';
 
 // « Mon parcours » (#445): a talent's journey told event by event, newest
 // first, each event with the activities done there and the XP each earned.
@@ -97,9 +101,11 @@ export type Parcours = ParcoursYear[];
  *   decided, on the event's campus clock, as the home hero decides it.
  * - `earned` are the activity XP, each under the event its walk is pinned to.
  * - `workshops` are the activities offered to the talent, as the home's hero
- *   reads them (`listTalentWorkshops`): one with XP shows its way back in
- *   while unfinished, one without any shows under its offering event as still
- *   to do. An activity is shown once. `today` also says which events offer a
+ *   reads them (`listTalentWorkshops`), of which the journey keeps
+ *   `journeyActivities`: one with XP shows its way back in while unfinished,
+ *   one without any shows under its offering event as still to do, and a
+ *   subject « en autonomie » never started is not drawn. An activity is shown
+ *   once. `today` also says which events offer a
  *   subject right now, which makes their first day live before the arrival
  *   time, on the hero and here alike.
  */
@@ -118,7 +124,7 @@ export function buildParcours({
   earned: readonly ParcoursEarned[];
   workshops: TalentWorkshops;
 }): Parcours {
-  const offered = [...workshops.today, ...workshops.activities];
+  const offered = journeyActivities(workshops);
   const offersSubjectNow = new Set(workshops.today.map((a) => a.eventId));
   const offeredBySlug = new Map(offered.map((a) => [a.slug, a]));
   const activitiesOf = new Map<string, ParcoursActivity[]>();

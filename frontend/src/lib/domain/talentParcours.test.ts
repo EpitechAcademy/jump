@@ -41,7 +41,7 @@ const activity = (
   ...over,
 });
 
-const NONE: TalentWorkshops = { today: [], activities: [] };
+const NONE: TalentWorkshops = { today: [], selfGuided: [], activities: [] };
 
 const mapOf = (...events: ParcoursEventFacts[]) =>
   new Map(events.map((e) => [e.id, e]));
@@ -96,6 +96,7 @@ describe('buildParcours', () => {
       earned: [{ eventId: 'camp', slug: 'pacman', label: 'Pacman', xp: 200 }],
       workshops: {
         today: [],
+        selfGuided: [],
         activities: [
           // Offered again through a later event, the walk stays where it began.
           activity('pacman', 'club', {
@@ -163,7 +164,11 @@ describe('buildParcours', () => {
       attended: ['came'],
       enrolled: ['missed', 'came', 'walked', 'offers'],
       earned: [{ eventId: 'walked', slug: 'pong', label: 'PyPong', xp: 60 }],
-      workshops: { today: [], activities: [activity('pacman', 'offers')] },
+      workshops: {
+        today: [],
+        selfGuided: [],
+        activities: [activity('pacman', 'offers')],
+      },
     });
     expect(eventsOf(parcours).map((e) => [e.id, e.phase])).toEqual([
       ['came', 'past'],
@@ -184,7 +189,11 @@ describe('buildParcours', () => {
       attended: [],
       enrolled: ['offering', 'waiting'],
       earned: [],
-      workshops: { today: [activity('pong', 'offering')], activities: [] },
+      workshops: {
+        today: [activity('pong', 'offering')],
+        selfGuided: [],
+        activities: [],
+      },
     });
     expect(eventsOf(parcours).map((e) => [e.id, e.phase])).toEqual([
       ['waiting', 'upcoming'],
@@ -236,6 +245,27 @@ describe('buildParcours', () => {
     ]);
   });
 
+  it('draws a subject « en autonomie » only once the talent has started it', () => {
+    const parcours = buildParcours({
+      now: NOW,
+      events: mapOf(event('club', '2026-10-07')),
+      attended: ['club'],
+      enrolled: [],
+      earned: [],
+      workshops: {
+        today: [],
+        selfGuided: [
+          activity('rayban', 'club', { startedAt: NOW, solvedSteps: 1 }),
+          activity('santa', 'club'),
+        ],
+        activities: [],
+      },
+    });
+    expect(eventsOf(parcours)[0].activities).toEqual([
+      { slug: 'rayban', label: 'rayban', xp: null, next: 'continue' },
+    ]);
+  });
+
   it('draws nothing for an event it was not handed', () => {
     const parcours = buildParcours({
       now: NOW,
@@ -243,7 +273,11 @@ describe('buildParcours', () => {
       attended: ['ghost'],
       enrolled: [],
       earned: [{ eventId: 'ghost', slug: 'x', label: 'X', xp: 10 }],
-      workshops: { today: [], activities: [activity('y', 'ghost')] },
+      workshops: {
+        today: [],
+        selfGuided: [],
+        activities: [activity('y', 'ghost')],
+      },
     });
     expect(parcours).toEqual([]);
   });

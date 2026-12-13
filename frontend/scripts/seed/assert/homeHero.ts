@@ -190,6 +190,9 @@ export async function seededHomeHeroStates(
               },
               clock,
             ),
+          // The subjects « en autonomie » are left out: they never decide
+          // which kind of hero a talent sees, only what a `live` one offers.
+          selfGuided: false,
           slot: link.slot,
           label: link.labelOverride ?? link.activity.label,
           slug: link.activity.slug,

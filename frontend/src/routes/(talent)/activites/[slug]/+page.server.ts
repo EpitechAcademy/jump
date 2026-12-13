@@ -41,7 +41,8 @@ export const actions: Actions = {
       throw error(503, 'Les activités sont momentanément indisponibles.');
     }
 
-    // The gate: only an activity one of the talent's own events offers. An
+    // The gate: only an activity one of the talent's own events offers, or a
+    // subject « en autonomie » one of their running events opens. An
     // unknown slug, a switched-off activity and one nobody offered them
     // are one refusal on purpose, so the answer tells a prober nothing.
     const entry = await resolveWorkshopEntry(locals.talent.id, params.slug);
