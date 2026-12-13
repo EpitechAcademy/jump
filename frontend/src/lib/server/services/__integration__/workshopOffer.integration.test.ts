@@ -330,6 +330,7 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
     await talent('at-forum', forum);
     await talent('morning-off', afternoon);
     await talent('masked', club, false);
+    await talent('unenrolled', club);
   });
 
   afterAll(async () => {
@@ -399,5 +400,24 @@ describe('which subjects « en autonomie » a talent is offered (integration)', 
     expect(
       (await resolveWorkshopEntry(talentId, slug('alone'), LATER))?.eventId,
     ).toBe(eventIds.get('Club'));
+  });
+
+  it('closes a started one with the enrolment it was pinned through, as an event’s own', async () => {
+    const talentId = talents.get('unenrolled')!;
+    const entry = await resolveWorkshopEntry(talentId, slug('alone'), NOW);
+    await enterWorkshop(talentId, entry!);
+    // A full Salesforce sync deletes the enrolment.
+    await prisma.participation.deleteMany({
+      where: { talentId, eventId: eventIds.get('Club')! },
+    });
+
+    expect(await shown('unenrolled', LATER)).toEqual({
+      today: [],
+      selfGuided: [],
+      activities: [],
+    });
+    expect(await resolveWorkshopEntry(talentId, slug('alone'), LATER)).toBe(
+      null,
+    );
   });
 });

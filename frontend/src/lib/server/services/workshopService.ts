@@ -142,7 +142,10 @@ async function offeredWorkshops(talentId: string, now: Date, slug?: string) {
       where: {
         talentId,
         activity: selfGuidedWhere,
-        event: shownEventWhere,
+        // Through the pinned event only while the talent is still enrolled
+        // there, as an event's own activity is offered through `enrolments`:
+        // a full sync that deletes the enrolment closes both alike.
+        event: { ...shownEventWhere, participations: { some: { talentId } } },
       },
       select: {
         activityId: true,

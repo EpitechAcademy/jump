@@ -312,8 +312,8 @@ function outranks(a: Ranked, b: Ranked): boolean {
  *   sujet » to say. So the list opens with the event's subject of the moment
  *   and closes with it.
  * - Through the event a talent's walk is pinned to, for a subject they already
- *   started: what they started stays theirs to carry on, as for an event's own
- *   subject.
+ *   started, while they are still enrolled there: what they started stays
+ *   theirs to carry on, as for an event's own subject.
  *
  * `ownRows` are every activity the talent's events link, whatever subject the
  * caller is resolving, since whether an event has a subject now does not
