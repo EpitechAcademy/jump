@@ -36,16 +36,14 @@
  * later draw enrols them anywhere else.
  */
 
-import { addDossier } from '../factories/onboarding';
 import { EVENT_CATEGORY } from '../catalog/eventCategories';
 import { CODING_CLUB_PLANNING, STAGE_PLANNING } from '../catalog/planning';
 import { WORKSHOPS } from '../catalog/workshops';
 import { HIGHLIGHTED_EVENT } from '../catalog/talentHome';
-import { WELCOME_XP_BONUS } from '../../../src/lib/domain/xp';
 import type { HomeHeroState } from '../../../src/lib/domain/talentHome';
-import type { CampusRef, EventRef, TalentRef, World } from '../world';
+import type { CampusRef, TalentRef } from '../world';
 import type { Scenario } from './types';
-import { SHOWN_TO_TALENTS } from './helpers';
+import { SHOWN_TO_TALENTS, persona } from './helpers';
 
 function workshop(slug: string) {
   const spec = WORKSHOPS.find((w) => w.slug === slug);
@@ -53,47 +51,6 @@ function workshop(slug: string) {
     throw new Error(`homeHero: le sujet « ${slug} » n’est pas au catalogue.`);
   }
   return spec;
-}
-
-/** An onboarded talent of `campus`, whose career is the events given here. */
-function persona(
-  world: World,
-  opts: {
-    prenom: string;
-    nom: string;
-    campus: CampusRef;
-    events: readonly EventRef[];
-  },
-): TalentRef {
-  const { clock } = world.ctx;
-  const talent = world.addTalent({
-    person: { prenom: opts.prenom, civilite: 'femme' },
-    nom: opts.nom,
-    niveau: '2nde',
-    campus: opts.campus,
-    index: world.nextTalentIndex(),
-    career: opts.events.length,
-  });
-  for (const event of opts.events) {
-    world.enrol(event, talent, { sfMemberStatus: 'READY' });
-  }
-  world.addSchoolingRecord(talent, clock.schoolYear, null);
-  const filedOffset = -40;
-  addDossier(world, {
-    talent,
-    schoolYear: clock.schoolYear,
-    stopAt: null,
-    imageRights: 'accepted',
-    filedOffset,
-  });
-  world.grantXp({
-    talent,
-    source: 'onboarding',
-    sourceId: talent.id,
-    amount: WELCOME_XP_BONUS,
-    at: clock.days(filedOffset),
-  });
-  return talent;
 }
 
 export const homeHero: Scenario = {

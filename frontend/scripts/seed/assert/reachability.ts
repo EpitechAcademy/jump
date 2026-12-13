@@ -599,6 +599,83 @@ export async function reachabilityFailures(
       `${publicWithoutEmail} soumissions publiques sans e-mail, que l'application refuse`,
     );
 
+  // A subject « en autonomie » walked outside its event's own subjects (#584).
+  // The entry gate offers one only through an enrolment the dev space shows,
+  // on an event an admin activated, that offers an enabled activity and ran
+  // on the day the talent entered (`selfGuidedOfferingRows`), and the walk is
+  // pinned to that event: anything else is a walk the gate would have
+  // refused. And both states the screens tell apart need one: under way (the
+  // hero's list offers it again) and over (only « Mon parcours » keeps it).
+  const selfGuidedWalks = await prisma.workshop_Participation.findMany({
+    where: {
+      talentId: { startsWith: 'sd_' },
+      activity: { selfGuided: true },
+    },
+    select: {
+      talentId: true,
+      activityId: true,
+      firstEnteredAt: true,
+      event: {
+        select: {
+          date: true,
+          endDate: true,
+          devActivatedAt: true,
+          modules: { select: { moduleKey: true } },
+          campus: { select: { timezone: true } },
+          workshops: {
+            select: {
+              activityId: true,
+              activity: { select: { enabled: true } },
+            },
+          },
+          participations: {
+            select: { talentId: true, shownInDevSpace: true },
+          },
+        },
+      },
+    },
+  });
+  const outsideItsEvent = selfGuidedWalks.filter(
+    (walk) =>
+      !walk.event.workshops.some((w) => w.activityId === walk.activityId),
+  );
+  const unreachableWalks = outsideItsEvent.filter(
+    ({ talentId, firstEnteredAt, event }) => {
+      const enteredDuring =
+        getEventStatus(
+          event,
+          getLifecycleBounds(event.campus.timezone, firstEnteredAt),
+        ) === 'ongoing';
+      const offersActivities = event.workshops.some((w) => w.activity.enabled);
+      const shownEnrolment = event.participations.some(
+        (p) => p.talentId === talentId && p.shownInDevSpace,
+      );
+      return !(
+        enteredDuring &&
+        offersActivities &&
+        shownEnrolment &&
+        isEventShown(event)
+      );
+    },
+  );
+  if (unreachableWalks.length > 0)
+    failures.push(
+      `${unreachableWalks.length} sujets en autonomie faits hors d'un événement en cours qui propose des activités, sur une inscription affichée d'un événement activé : l'entrée les aurait refusés`,
+    );
+  const selfGuidedStatuses = new Set(
+    outsideItsEvent.map(({ event }) =>
+      getEventStatus(event, getLifecycleBounds(event.campus.timezone, anchor)),
+    ),
+  );
+  if (!selfGuidedStatuses.has('ongoing'))
+    failures.push(
+      "Aucun sujet en autonomie commencé pendant un événement en cours : la liste de l'accueil ne propose jamais « Continuer »",
+    );
+  if (!selfGuidedStatuses.has('past'))
+    failures.push(
+      'Aucun sujet en autonomie fait pendant un événement passé : rien ne montre que « Mon parcours » le garde',
+    );
+
   // A badge is told by a page the talent opened (`ackCelebrations`), so one
   // marked told before it was awarded, or told to a talent who has not been
   // back since, is a mark no acknowledgement could have written.

@@ -8,8 +8,10 @@
 
 import { NOMS } from '../catalog/people';
 import { MANUAL_SCHOOL_NAMES } from '../catalog/schools';
-import type { World, CampusRef, TalentRef } from '../world';
+import type { World, CampusRef, EventRef, TalentRef } from '../world';
+import { addDossier } from '../factories/onboarding';
 import { EVENT_MODULES } from '../../../src/lib/domain/eventModules';
+import { WELCOME_XP_BONUS } from '../../../src/lib/domain/xp';
 
 /**
  * What an event a scenario places in front of a talent needs to be shown at
@@ -216,4 +218,50 @@ export function cohortSize(world: World): number {
       [rng.int(67, 140), 10],
     ]),
   );
+}
+
+/**
+ * A placed talent: onboarded at `campus`, whose whole career is the events
+ * given here, so no later draw enrols them anywhere else. The scenarios that
+ * place one talent per state of a screen (`bandeau-accueil`,
+ * `sujets-en-autonomie`) build theirs with it.
+ */
+export function persona(
+  world: World,
+  opts: {
+    prenom: string;
+    nom: string;
+    campus: CampusRef;
+    events: readonly EventRef[];
+  },
+): TalentRef {
+  const { clock } = world.ctx;
+  const talent = world.addTalent({
+    person: { prenom: opts.prenom, civilite: 'femme' },
+    nom: opts.nom,
+    niveau: '2nde',
+    campus: opts.campus,
+    index: world.nextTalentIndex(),
+    career: opts.events.length,
+  });
+  for (const event of opts.events) {
+    world.enrol(event, talent, { sfMemberStatus: 'READY' });
+  }
+  world.addSchoolingRecord(talent, clock.schoolYear, null);
+  const filedOffset = -40;
+  addDossier(world, {
+    talent,
+    schoolYear: clock.schoolYear,
+    stopAt: null,
+    imageRights: 'accepted',
+    filedOffset,
+  });
+  world.grantXp({
+    talent,
+    source: 'onboarding',
+    sourceId: talent.id,
+    amount: WELCOME_XP_BONUS,
+    at: clock.days(filedOffset),
+  });
+  return talent;
 }
