@@ -17,9 +17,8 @@ import { assertLoadTestAuth } from '#lib/server/services/loadTestService.ts';
  * concurrency (multiple VUs, same email) trips P2002. Direct insert has
  * no contention and is N× faster.
  *
- * **Hard gates**:
- *   - 404 unless `LOAD_TEST_SECRET` is set server-side. Keep out of prod.
- *   - Bearer must match that secret.
+ * Hard-gated by `assertLoadTestAuth`, shared by every `/api/test/*` route,
+ * which says what the gate refuses.
  */
 // BetterAuth prefixes the cookie with `__Secure-` whenever it issues secure
 // cookies (https origin or production). Mirror that here, otherwise on

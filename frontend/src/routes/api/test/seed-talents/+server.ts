@@ -9,8 +9,8 @@ import {
  * Load-test helper: seed N throwaway @loadtest.invalid talents directly in THIS
  * environment's DB, so a remote k6 driver never needs database access.
  *
- * Hard-gated identically to /api/test/login-as (404 unless LOAD_TEST_SECRET is
- * set, bearer must match). Keep out of prod.
+ * Hard-gated identically to /api/test/login-as (`assertLoadTestAuth`). Keep out
+ * of prod.
  *
  *   POST /api/test/seed-talents
  *   Authorization: Bearer <LOAD_TEST_SECRET>

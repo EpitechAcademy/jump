@@ -14,7 +14,9 @@ import { check, fail, sleep } from 'k6';
  * env answers this endpoint with 404, and an overloaded pod may 5xx. Both are
  * transient at the fleet level (other pods are fine), so a short backoff rides
  * them out instead of killing the VU. A 401 (wrong token) is NOT retried: it's
- * a config error that won't fix itself.
+ * a config error that won't fix itself. A target with `OUTBOUND_MODE=real`
+ * also answers 404 on every pod (`assertLoadTestAuth`), and no retry fixes
+ * that one either.
  */
 export function loginAs(baseUrl, secret, { email, userId, retries = 3 } = {}) {
   if (!email && !userId) fail('loginAs: must pass email or userId');

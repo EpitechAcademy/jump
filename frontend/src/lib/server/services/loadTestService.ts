@@ -4,6 +4,7 @@ import { LOAD_TEST_SECRET } from '$app/env/private';
 import { can } from '#lib/domain/permissions.ts';
 import { prisma } from '#lib/server/db.ts';
 import { bearerMatches } from '#lib/server/auth/bearerSecret.ts';
+import { outboundTrapped } from '#lib/server/outbound.ts';
 
 /**
  * Server-side load-test plumbing. The whole point is that a load-test driver
@@ -19,14 +20,23 @@ import { bearerMatches } from '#lib/server/auth/bearerSecret.ts';
 const DOMAIN = '@loadtest.invalid';
 
 /**
- * The single hard gate shared by every /api/test/* handler (login-as included):
- *   - 404 unless LOAD_TEST_SECRET is set server-side (invisible in prod).
+ * The single hard gate shared by every /api/test/* handler (login-as included),
+ * and the one description of it: docs and route headers point here.
+ *   - 404 wherever outbound sends for real (`OUTBOUND_MODE=real`, read through
+ *     `outboundTrapped`), whatever else is set. Only production sets it, and it
+ *     is bound to the environment, never to the data. The secret alone opens a
+ *     session on any account, an admin's included, and "never set it in
+ *     production" used to be a line in `load/README.md` and nothing more
+ *     (#577). This backs that rule up and does not replace it: an unset or
+ *     mistyped `OUTBOUND_MODE` reads as trapped, so a production pod missing
+ *     it would serve these routes again if it also carried the secret.
+ *   - 404 unless LOAD_TEST_SECRET is set server-side.
  *   - 401 unless the bearer token matches it (`bearerMatches`, the comparison
  *     every machine secret shares).
  * Call first in every handler so the gate lives in exactly one place.
  */
 export function assertLoadTestAuth(request: Request): void {
-  if (!LOAD_TEST_SECRET) throw error(404, 'Not Found');
+  if (!outboundTrapped() || !LOAD_TEST_SECRET) throw error(404, 'Not Found');
   if (!bearerMatches(request, LOAD_TEST_SECRET))
     throw error(401, 'Unauthorized');
 }

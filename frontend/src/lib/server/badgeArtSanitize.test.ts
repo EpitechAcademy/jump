@@ -113,6 +113,20 @@ describe('what a drawing refuses, naming it', () => {
     expect(framed).not.toMatch(/overflow/);
   });
 
+  // Before #577 each of these took minutes, past the test's own timeout: a
+  // list of numbers ending in a bad value was retried in every way its digit
+  // runs could be split.
+  it.each([
+    [
+      'a list of lengths',
+      (n: string) => `<line stroke-dasharray="${n}"></line>`,
+    ],
+    ['a transform', (n: string) => `<rect transform="rotate(${n})"></rect>`],
+  ])('refuses a long %s ending in a bad value at once', (_label, draw) => {
+    const numbers = `${Array(2000).fill('11').join(' ')} x`;
+    expect(problemsOf(draw(numbers))).not.toBe('');
+  });
+
   it('refuses a drawing over the ceiling, before parsing it', () => {
     expect(problemsOf(DISC.repeat(BADGE_ART_MAX / DISC.length + 1))).toContain(
       String(BADGE_ART_MAX),

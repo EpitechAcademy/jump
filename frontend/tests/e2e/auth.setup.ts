@@ -10,8 +10,8 @@
  * load-test driver: it inserts a `bauth_session` row and signs the cookie the
  * way `better-call` does, so `auth.api.getSession()` reads it back
  * indistinguishably from a real login. It 404s unless `LOAD_TEST_SECRET` is set
- * server-side, which the E2E environment sets for its own throwaway server and
- * nothing else does.
+ * server-side (`assertLoadTestAuth` has the whole gate), which the E2E
+ * environment sets for its own throwaway server and nothing else does.
  *
  * Reusing it is the point. Staff authenticate through Microsoft OAuth and
  * talents through an emailed OTP, neither of which a headless run can walk, so

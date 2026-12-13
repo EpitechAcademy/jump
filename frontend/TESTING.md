@@ -210,8 +210,9 @@ suite headless ne peut walker ni l'un ni l'autre. Plutôt qu'un second backdoor,
 la suite réutilise `/api/test/login-as`, qui existe déjà pour le driver de charge :
 il insère une ligne `bauth_session` et signe le cookie comme `better-call`, donc
 `auth.api.getSession()` le relit exactement comme un vrai login. L'endpoint
-répond 404 tant que `LOAD_TEST_SECRET` n'est pas posé côté serveur, et seul
-l'environnement E2E le pose pour son serveur jetable.
+répond 404 tant que `LOAD_TEST_SECRET` n'est pas posé côté serveur (la garde
+entière est `assertLoadTestAuth`), et seul l'environnement E2E le pose pour son
+serveur jetable.
 
 `tests/e2e/auth.setup.ts` est un **setup project** Playwright (pas un
 `globalSetup` : seul le premier est garanti de tourner avec le `webServer` déjà
