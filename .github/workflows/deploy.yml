@@ -1,0 +1,89 @@
+name: Deploy a release
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Deployment environment (preproduction or production)
+        required: true
+        type: choice
+        options:
+          - preproduction
+          - production
+      version:
+        description: Image version to deploy, without the leading v (e.g. 4.5.0)
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: ${{ inputs.environment }}
+    env:
+      NAMESPACE: hosting-jump
+      RELEASE: jump
+    steps:
+      - name: Validate version format
+        env:
+          VERSION: ${{ inputs.version }}
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          if [ "$ENVIRONMENT" = "production" ]; then
+            pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+            expected='X.Y.Z'
+          else
+            pattern='^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'
+            expected='X.Y.Z or X.Y.Z-rc.N'
+          fi
+          if ! echo "$VERSION" | grep -qE "$pattern"; then
+            echo "::error::$ENVIRONMENT version must match $expected (got: $VERSION)"
+            exit 1
+          fi
+          echo "Deploying $VERSION to $ENVIRONMENT"
+
+      - name: Setup kubectl
+        uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+
+      - name: Setup helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+
+      - name: Set context with Service Account
+        uses: azure/k8s-set-context@5f008dfddbbc9df61ba40a7aaa912c6033ba62fc # v5.0.2
+        with:
+          method: service-account
+          k8s-url: ${{ secrets.K8S_URL }}
+          k8s-secret: ${{ secrets.K8S_SECRET }}
+
+      - name: Retrieve the deployed chart version
+        id: chart
+        run: |
+          VERSION=$(helm get metadata -n "$NAMESPACE" "$RELEASE" -o json | jq -r .version)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy with Helm
+        env:
+          CHART_VERSION: ${{ steps.chart.outputs.version }}
+          IMAGE_VERSION: ${{ inputs.version }}
+          HELM_REPO_URL: ${{ vars.HELM_REPO_URL }}
+          HELM_REPO_USERNAME: ${{ vars.HELM_REPO_USERNAME }}
+          HELM_REPO_PASSWORD: ${{ secrets.HELM_REPO_PASSWORD }}
+        run: |
+          helm upgrade "$RELEASE" jump --namespace "$NAMESPACE" --reuse-values \
+            --version "$CHART_VERSION" \
+            --set server.image.tag="$IMAGE_VERSION" \
+            --repo "$HELM_REPO_URL" \
+            --username "$HELM_REPO_USERNAME" --password "$HELM_REPO_PASSWORD" \
+            --timeout 10m
+
+      - name: Wait for the rollout
+        run: kubectl -n "$NAMESPACE" rollout status deployment -l app.kubernetes.io/instance="$RELEASE" --timeout 10m
