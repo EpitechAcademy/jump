@@ -108,12 +108,34 @@ These three concepts are distinct and must not be confused in code or documentat
 
 ---
 
+## Défis & gems
+
+**Decided, not built.** These words come from the scoping of #596 (December 2026), reread by the PO. No model, route or operation carries them yet: each one lands with the lot that builds it, and this section then gains its code column. Until then it is the one place that says what they mean.
+
+| Term in Jump              | Definition & Context                                                                                                                                                                                                                                             |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Défi**                  | Something a talent does alone from the talent space, outside any event, and that pays gems, never XP. A self-contained set of web files run in the talent's browser, written outside Jump by an author. Not a sujet, and not the free part of a sujet (#583).    |
+| **Étape** (d'un défi)     | A défi may hold several. They are sequential: the next one always requires the previous one validated. They exist mostly for long défis. Each pays its own gems, and a talent who stopped comes back to the étape they stopped at.                               |
+| **Niveau** (d'un défi)    | One of the variants a défi is offered in, mostly for short recurring défis such as logic puzzles. Jump picks the current one for each period, the same for every talent. Neither a talent's level (`computeLevel`) nor a sujet's (`Workshop_Activity.level`).    |
+| **Défi unique**           | A défi done once and never shown again to whoever finished it: a riddle whose answer is known has nothing left to offer.                                                                                                                                         |
+| **Défi rejouable**        | A défi with a set of niveaux and a recurrence period counted in days. A new period brings a new niveau; a niveau already done cannot be done again.                                                                                                              |
+| **Gems**                  | Jump's internal currency, earned through défis and everything a talent does in autonomy. Abundant on purpose, to feel rich, and spent in the marketplace. Once gems exist, XP come only from mentored activities, cannot be lost and are what validates a level. |
+| **Auteur**                | Whoever creates a défi from an idea and the guide de contribution. An author never touches Jump.                                                                                                                                                                 |
+| **Testeur**               | Whoever uses the test platform and gives feedback on a défi. That platform lives outside Jump and compares what testers felt with what happened during their test.                                                                                               |
+| **Défi validé**           | A défi that went through testing and that its author considers valid: a GitHub repository ready for an admin to bring into Jump over the admin API. The only kind of défi Jump takes in.                                                                         |
+| **Guide de contribution** | The one truth for what a défi is made of and how it is written. A défi in any other format is not taken in.                                                                                                                                                      |
+
+---
+
 ## Common Terminology Pitfalls
 
-| ❌ Do Not Say                          | ✅ Use Instead                          | Reason                                                                                            |
-| -------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| "Dev" referring to a developer         | "Software engineer" or their first name | "Dev" refers specifically to the Business Dev role in Jump                                        |
-| "Participant" for a specific stagiaire | Event's configured `cohortNoun`         | Cohort noun depends on event type and is configurable                                             |
-| "Status" without qualification         | "SF status" vs "Dossier status"         | Two statuses co-exist: Salesforce status vs talent file completion status (charter, image rights) |
-| "Sync" without qualification           | "Salesforce sync" vs "Worker sync"      | Multiple sync processes exist (talents, events, campuses)                                         |
-| "Badge" on an event's page             | "Badge nominatif" (`badges.pdf`)        | The printed name badges of an event are not the badges a talent earns on their journey            |
+| ❌ Do Not Say                          | ✅ Use Instead                            | Reason                                                                                            |
+| -------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| "Dev" referring to a developer         | "Software engineer" or their first name   | "Dev" refers specifically to the Business Dev role in Jump                                        |
+| "Participant" for a specific stagiaire | Event's configured `cohortNoun`           | Cohort noun depends on event type and is configurable                                             |
+| "Status" without qualification         | "SF status" vs "Dossier status"           | Two statuses co-exist: Salesforce status vs talent file completion status (charter, image rights) |
+| "Sync" without qualification           | "Salesforce sync" vs "Worker sync"        | Multiple sync processes exist (talents, events, campuses)                                         |
+| "Badge" on an event's page             | "Badge nominatif" (`badges.pdf`)          | The printed name badges of an event are not the badges a talent earns on their journey            |
+| "Défi" for the free part of a sujet    | "Partie libre" of a sujet                 | A défi is the self-study unit of #596; #583 is about steps of a CTFd subject                      |
+| "Niveau" without qualification         | "Niveau du talent", "du sujet", "du défi" | Three levels co-exist: derived from XP, a subject's difficulty band, a variant of a défi          |
+| "Jeu" or "mini-jeu" for a défi         | "Défi"                                    | The PO removed the notion of game from défis; "jeu" names only the 7 current daily games          |
