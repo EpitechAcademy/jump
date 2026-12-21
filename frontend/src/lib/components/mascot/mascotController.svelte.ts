@@ -420,11 +420,14 @@ export class MascotController {
    * per visit, never on each page change, where by the third click it would
    * be noise. One line, the first of `arrival` the PO gave a live line to, so
    * a silent moment hands over to the next. Queued after the page settles,
-   * like any other line.
+   * like any other line. Asleep, he greets nobody: a greeting is his own
+   * accord, which sleep quiets, and one held for a duck who never wakes would
+   * hold his question back too (`#inviteIfFree`).
    */
   arrive(): void {
     if (this.#recalls(GREETED, this.#init.talentId)) return;
     this.#remember(GREETED, this.#init.talentId);
+    if (this.asleep) return;
     const cue = this.#init.arrival.find((c) => this.lineFor(c) !== null);
     if (!cue) return;
     this.#arrival = cue;
@@ -438,8 +441,10 @@ export class MascotController {
    *
    * It stands in for the visit's greeting, but for the welcome back, which he
    * says before he asks: a talent away for weeks is welcomed, not handed a
-   * form. Asleep, he comes all the same and the sleep stays: the question is
-   * the team's, which he carries, not a whim of his.
+   * form. Whatever else he still has to say goes first too, however his wait
+   * and his lines fall (`#inviteIfFree`). Asleep, he comes all the same and
+   * the sleep stays: the question is the team's, which he carries, not a whim
+   * of his.
    *
    * Hands back what withdraws the offer, for a page left before he came.
    */
@@ -515,11 +520,16 @@ export class MascotController {
 
   /**
    * He asks if he meant to and nothing holds him: where the talent left him,
-   * on the water, or under it when he sleeps.
+   * on the water, or under it when he sleeps, with nothing left to say. A
+   * line still waiting, the welcome back above all, is said first: asking in
+   * the breath between two lines took him to the stage, which dropped the
+   * welcome back for good (#593). `#next` comes back here once the queue is
+   * empty.
    */
   #inviteIfFree(): void {
     if (!this.#wantsToInvite || this.#inviteTimer || !this.invitation) return;
     if (this.#expression || this.onStage) return;
+    if (this.#arrival || this.#queue.length > 0) return;
     if (this.state !== (this.asleep ? 'under' : 'awake')) return;
     this.#invite('offered');
   }
@@ -742,6 +752,10 @@ export class MascotController {
   #enter(next: MascotPhase): void {
     this.state = next;
     clearTimeout(this.#phaseTimer);
+    // On his way up, whatever he said going down is not his to say: turned
+    // round mid-dive to answer a badge, he came up still saying « Bonne nuit »
+    // (#593). What he comes up to say is said on the way or once up.
+    if (next === 'emerging') this.#quiet();
     if (next === 'awake' && this.#pendingAnswer) {
       const { text, mood } = this.#pendingAnswer;
       this.#pendingAnswer = null;
@@ -749,6 +763,9 @@ export class MascotController {
     }
     if (next === 'awake') this.#settle();
     if (isAsleep(next)) {
+      // The greeting goes with the rest of what he meant to say, so nothing
+      // is left owed to hold his question back (`#inviteIfFree`).
+      this.#dropArrival();
       this.#queue = [];
       // Sent to sleep before he was up to answer: the question is gone with him.
       this.#pendingAnswer = null;

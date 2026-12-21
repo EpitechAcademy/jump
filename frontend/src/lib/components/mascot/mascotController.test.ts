@@ -502,7 +502,11 @@ describe('MascotController, asked about a badge', () => {
       talentId: 't1',
       asleep,
       choice: UNDRESSED,
-      voice: () => ({ poke: ['Coin !'], wake: ['Bonjour !'] }),
+      voice: () => ({
+        poke: ['Coin !'],
+        sleep: ['Bonne nuit !'],
+        wake: ['Bonjour !'],
+      }),
       tokens: () => ({ prenom: 'Lina' }),
       arrival: [],
       invitation: () => null,
@@ -639,6 +643,23 @@ describe('MascotController, asked about a badge', () => {
     expect(putMascotToSleep).toHaveBeenCalledWith({ asleep: false });
   });
 
+  // Turned round mid-dive to answer, he came up still saying goodnight, and
+  // only the answer, once up, replaced it (#593).
+  it('drops his goodnight when he turns round to answer a badge', async () => {
+    const mascot = sleepy(false);
+    void mascot.setAsleep(true);
+    expect(mascot.bubble?.text).toMatch(/^Bonne nuit/);
+    await after(DIVE_MS / 2);
+
+    mascot.explain(addict);
+    expect(mascot.state).toBe('emerging');
+    expect(mascot.bubble).toBeNull();
+
+    await after(EMERGE_MS);
+    expect(mascot.state).toBe('awake');
+    expect(mascot.bubble?.mood).toBe('joy');
+  });
+
   it('says good morning when woken from under the water', () => {
     const mascot = sleepy(true);
     void mascot.setAsleep(false);
@@ -686,7 +707,12 @@ describe('MascotController, asking for feedback', () => {
       talentId: 't1',
       asleep,
       choice: UNDRESSED,
-      voice: () => ({ hello: ['Salut'], away: ['Te revoilà'] }),
+      voice: () => ({
+        hello: ['Salut'],
+        away: ['Te revoilà'],
+        poke: ['Coin'],
+        feedbackDone: ['Merci'],
+      }),
       tokens: () => ({}),
       arrival: [{ moment: away ? 'away' : 'hello' }],
       invitation: () => ({ eventName: 'Coding Club', href: '/feedback/e/f' }),
@@ -745,6 +771,65 @@ describe('MascotController, asking for feedback', () => {
     expect(mascot.inviting).toBeNull();
 
     await after(BUBBLE_MS + BETWEEN_LINES_MS);
+    expect(mascot.inviting).toBe('offered');
+  });
+
+  /** When to offer for his wait to end in the breath after a first bubble. */
+  const ENDING_IN_THE_BREATH =
+    BUBBLE_MS + BETWEEN_LINES_MS / 2 - GREETING_DELAY_MS;
+
+  // The PO's scenario (#593): back after weeks on another page, the talent
+  // pokes him, and the home is opened so that his wait ends in the breath
+  // after the poke's answer. He asked there, and the welcome back queued
+  // behind the answer was dropped with the greeting, never said.
+  it('welcomes a talent back first, even when his wait ends between two lines', async () => {
+    const mascot = owed({ away: true });
+    mascot.arrive();
+    mascot.poke();
+    await after(ENDING_IN_THE_BREATH);
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.inviting).toBeNull();
+
+    await after(BETWEEN_LINES_MS);
+    expect(mascot.bubble).toMatchObject({ text: 'Te revoilà' });
+    expect(mascot.inviting).toBeNull();
+
+    await after(BUBBLE_MS + BETWEEN_LINES_MS);
+    expect(mascot.inviting).toBe('offered');
+  });
+
+  it('says every line still waiting before he asks', async () => {
+    const mascot = owed();
+    mascot.react({ moment: 'hello' });
+    mascot.react({ moment: 'feedbackDone' });
+    await after(ENDING_IN_THE_BREATH);
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS + BETWEEN_LINES_MS);
+    expect(mascot.bubble).toMatchObject({ text: 'Merci' });
+    expect(mascot.inviting).toBeNull();
+
+    await after(BUBBLE_MS + BETWEEN_LINES_MS);
+    expect(mascot.inviting).toBe('offered');
+  });
+
+  // Asleep, he greets nobody: a welcome back held for him would have held his
+  // question back for good.
+  it('asks a talent back all the same when he sleeps', async () => {
+    const mascot = owed({ asleep: true, away: true });
+    mascot.arrive();
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.inviting).toBe('offered');
+  });
+
+  it('asks all the same when put to sleep before his welcome back', async () => {
+    const mascot = owed({ away: true });
+    mascot.arrive();
+    void mascot.setAsleep(true);
+    mascot.offerInvitation();
+    await after(GREETING_DELAY_MS);
+    expect(mascot.state).toBe('under');
     expect(mascot.inviting).toBe('offered');
   });
 
