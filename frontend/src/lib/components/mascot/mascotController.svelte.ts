@@ -717,8 +717,14 @@ export class MascotController {
     this.#express({ text, mood }, BUBBLE_MS);
   }
 
-  /** Shows `shown` over whatever he was showing, for `ms`. */
+  /**
+   * Shows `shown` over whatever he was showing, for `ms`. Nothing while he is
+   * out of the header: his duck there is out of sight, and its words would
+   * still reach a screen reader in the middle of the scene (#594). What moved
+   * him still moves him; only the words go.
+   */
   #express(shown: Omit<Expression, 'id'>, ms: number): void {
+    if (this.onStage) return;
     clearTimeout(this.#expressionTimer);
     this.#expression = { ...shown, id: ++this.#expressionId };
     this.#expressionTimer = setTimeout(() => {

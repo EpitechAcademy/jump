@@ -660,6 +660,21 @@ describe('MascotController, asked about a badge', () => {
     expect(mascot.bubble?.mood).toBe('joy');
   });
 
+  // The header's duck is out of sight while the stage holds him: a goodnight
+  // said there reached a screen reader in the middle of the scene (#594).
+  it('says nothing in the header while he is on stage, and still goes to sleep', async () => {
+    const mascot = sleepy(false);
+    const release = mascot.enterStage();
+    void mascot.setAsleep(true);
+    expect(mascot.bubble).toBeNull();
+    expect(mascot.asleep).toBe(true);
+
+    release();
+    await after(DIVE_MS);
+    expect(mascot.state).toBe('under');
+    expect(putMascotToSleep).toHaveBeenCalledWith({ asleep: true });
+  });
+
   it('says good morning when woken from under the water', () => {
     const mascot = sleepy(true);
     void mascot.setAsleep(false);
