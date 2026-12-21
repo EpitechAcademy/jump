@@ -20,7 +20,8 @@
  * Feedback he asks for (#566) needs an event that ended in the last fourteen
  * days with a form switched on, which the drawn events never carry: one stage
  * that ended the day before the anchor holds an ordinary duck, one asleep, and
- * the one with a level to celebrate first.
+ * the one with a level to celebrate first, and a talent back after weeks
+ * away, whom he welcomes back before he asks (#593).
  *
  * It runs after the levels, so the draws it takes move nothing before it.
  */
@@ -91,14 +92,14 @@ const DRESSED: readonly Dressed[] = [
 export const mascot: Scenario = {
   name: 'canard',
   summary:
-    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, trois à qui il demande leur avis sur un stage qui vient de finir, un à qui il a déjà annoncé ses badges et un qui obtient un badge de série en venant.',
+    'Quatre talents qui ont habillé leur EpiDuck (chaque accessoire, un canard renommé, un canard endormi), deux à qui il a quelque chose à fêter, quatre à qui il demande leur avis sur un stage qui vient de finir, dont un revenu après des semaines, un à qui il a déjà annoncé ses badges et un qui obtient un badge de série en venant.',
   run(world) {
     const { clock } = world.ctx;
     const campus = [...world.campuses.values()][0]!;
     const accounts: { role: string; email: string; note: string }[] = [];
 
     /** A talent past the dossier, the app open to them. */
-    function dossierTalent(nom: string) {
+    function dossierTalent(nom: string, filedOffset = -30) {
       const talent = world.addTalent({
         nom,
         niveau: '2nde',
@@ -111,7 +112,7 @@ export const mascot: Scenario = {
         stopAt: null,
         parentCoSigned: true,
         imageRights: 'accepted',
-        filedOffset: -30,
+        filedOffset,
       });
       return talent;
     }
@@ -212,6 +213,26 @@ export const mascot: Scenario = {
       note: '2 600 XP, niveau Maker pas encore fêté : la scène du canard à l’accueil, puis il demande son avis',
     });
 
+    // Came to the stage without opening Jump, and last opened it two months
+    // ago, on the day of the first login: the anchor's first visit is a
+    // welcome back, which the duck says before he asks about the stage
+    // (#593). A run of one that started on the first login holds no day
+    // before it, as the dossier factory writes it.
+    const returning = dossierTalent('Canard Revenant', -60);
+    const lastVisit = clock.days(-61);
+    Object.assign(world.talentRow(returning.id), {
+      lastActiveAt: lastVisit,
+      streakDays: 1,
+      streakLastDay: dateKeyToDbDate(clock.dateKey(lastVisit)),
+      streakPreviousDay: null,
+    });
+    askFeedbackOf(returning);
+    accounts.push({
+      role: 'talent (de retour après des semaines)',
+      email: returning.email,
+      note: 'dernière visite il y a deux mois : le canard lui dit « Te revoilà » avant de demander son avis sur le stage fini la veille',
+    });
+
     // Came on the anchor, a first day back after the last visit the dossier
     // gave them: the only talent the duck has already told of their badges
     // (`seedBadges` marks them, through the application's writer). Every
@@ -248,6 +269,7 @@ export const mascot: Scenario = {
         'un palier de série remarqué à l’arrivée',
         'un niveau fêté sur la scène du canard',
         'le canard qui demande un avis : éveillé, endormi, après une fête',
+        'le canard qui accueille un talent de retour avant de demander son avis',
         'des badges déjà annoncés, quand ceux de tous les autres talents sont dus',
         'un badge de série obtenu à la visite, annoncé sur la scène du canard',
       ],
