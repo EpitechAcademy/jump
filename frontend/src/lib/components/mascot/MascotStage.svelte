@@ -53,7 +53,12 @@
   ends would take them from what they came for. Not on Mon parcours itself,
   where they already are. It stays as long as a bubble of his in the header.
 
-  It asks nothing: a tap or Escape moves to the next beat. It is marked played
+  It asks nothing: a tap, Enter or Escape moves to the next beat. It holds the
+  keyboard as it holds the pointer (#594): a modal dialog, so Tab never
+  reaches the page under the veil nor the header's sleep button, a screen
+  reader hears the scene and nothing behind it, and the focus goes back where
+  it was once he has landed. Its focus starts on the veil, the way past a
+  beat, whose outline is drawn inside the screen's edge. It is marked played
   before it plays (`ackCelebrations`), so leaving mid-animation never replays
   it, and under an admin's impersonation that mark is skipped server-side: the
   duck then remembers what his stage took (`celebrateOnce`), so the admin sees
@@ -67,7 +72,9 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import ArrowRight from '@lucide/svelte/icons/arrow-right';
+  import { Dialog as DialogPrimitive } from 'bits-ui';
   import { Button } from '#lib/components/ui/button/index.ts';
+  import * as Dialog from '#lib/components/ui/dialog/index.ts';
   import { prefersReducedMotion } from 'svelte/motion';
   import { fade } from '#lib/motion/index.ts';
   import { triggerConfetti } from '#lib/actions/confetti.ts';
@@ -157,6 +164,10 @@
   /** He is flying back to the header: the stage fades away around him. */
   let landing = $state(false);
   let duck = $state<HTMLDivElement>();
+  /** The veil, the way past a beat, where the keyboard starts and comes back. */
+  let veil = $state<HTMLButtonElement>();
+  /** The way to the collection, while it is on screen. */
+  let offer = $state<HTMLDivElement>();
 
   const queue: Celebration[] = [];
   let running = false;
@@ -375,6 +386,18 @@
     // Where they are, with what he says of them, unless the talent is there.
     offering = page.url.pathname !== collectionHref;
     await wait(offering ? BUBBLE_MS : BADGE_LINE_MS);
+    withdrawOffer();
+  }
+
+  /**
+   * The way to the collection goes. A keyboard on it comes back to the veil
+   * first: the link turns inert as it fades out, and the focus it held fell
+   * to the page under the scene (#594).
+   */
+  function withdrawOffer(): void {
+    if (offer?.contains(document.activeElement)) {
+      veil?.focus({ preventScroll: true });
+    }
     offering = false;
   }
 
@@ -424,15 +447,16 @@
     ).finished;
   }
 
+  /** Escape moves on, as a tap does: it never ends the scene by itself. */
+  function onEscape(event: KeyboardEvent): void {
+    event.preventDefault();
+    skip?.();
+  }
+
   onMount(() => {
     if (preload) void stageAtlasReady();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') skip?.();
-    };
-    window.addEventListener('keydown', onKey);
     return () => {
       teardown.abort();
-      window.removeEventListener('keydown', onKey);
       // At once, rather than after a flight back that has no header left to
       // land on. A no-op if the next page's stage holds him already.
       release?.();
@@ -464,119 +488,146 @@
   });
 </script>
 
-{#if current}
-  <div
-    class="on-dark fixed inset-0 z-50 flex items-center justify-center px-4"
-    transition:fade
-  >
-    <!-- The whole screen is the way past a beat: it asks nothing. -->
-    <button
-      type="button"
-      aria-label="Continuer"
-      class="absolute inset-0 cursor-pointer bg-epi-dark/90 transition-opacity duration-320 {landing
-        ? 'opacity-0'
-        : ''}"
-      onclick={() => skip?.()}
-    ></button>
-
-    <div
-      class="pointer-events-none relative flex w-full max-w-sm flex-col items-center text-center"
+<!-- A modal dialog, so the keyboard and a screen reader stay on the scene as
+     the pointer does. Kept mounted for the fade out (`forceMount`), the scene
+     drawn while there is one. -->
+<Dialog.Root open={current !== null}>
+  <Dialog.Portal>
+    <DialogPrimitive.Content
+      forceMount
+      aria-label="Ton canard fête ce que tu as gagné"
+      onEscapeKeydown={onEscape}
+      onInteractOutside={(event) => event.preventDefault()}
     >
-      <!-- What was won: one room for the amount and its bar, the level's
-           badge, then the badges earned, so none of them moves him when it
-           gives way to the next. -->
-      <div
-        class="grid h-44 w-full place-items-center transition-opacity duration-200 *:col-start-1 *:row-start-1 {landing
-          ? 'opacity-0'
-          : ''}"
-      >
-        {#if revealed}
-          <div in:fade class="flex flex-col items-center gap-2">
-            <LevelBadge
-              level={revealed.level}
-              tone={revealed.tone}
-              decorative
-              class="size-20"
-            />
-            <p class="epi-overline text-white/70">Nouveau niveau</p>
-            <p class="font-heading text-display-xl text-white">
-              {revealed.level}
-            </p>
-          </div>
-        {:else if current.kind === 'xp'}
-          <!-- Keyed: the next amount pops anew, and its bar starts where its
-               own stretch does rather than running back from the last one. -->
-          {#key current}
-            <div class="flex flex-col items-center gap-5">
-              <XpFloat amount={current.xp} label={XP_LABEL[current.moment]} />
-              {#if current.bar}
-                <div class="w-64" aria-hidden="true">
-                  <div class="h-3 overflow-hidden rounded-full bg-white/15">
-                    <div
-                      class="level-fill h-full w-(--progress) rounded-full bg-white"
-                      style:--progress="{Math.round(barRatio * 100)}%"
-                    ></div>
+      {#snippet child({ props })}
+        {#if current}
+          <div
+            {...props}
+            class="on-dark fixed inset-0 z-50 flex items-center justify-center px-4"
+            transition:fade
+          >
+            <!-- The whole screen is the way past a beat: it asks nothing. -->
+            <button
+              bind:this={veil}
+              type="button"
+              aria-label="Continuer"
+              class="absolute inset-0 cursor-pointer bg-epi-dark/90 transition-opacity duration-320 focus-visible:-outline-offset-4 {landing
+                ? 'opacity-0'
+                : ''}"
+              onclick={() => skip?.()}
+            ></button>
+
+            <div
+              class="pointer-events-none relative flex w-full max-w-sm flex-col items-center text-center"
+            >
+              <!-- What was won: one room for the amount and its bar, the level's
+                   badge, then the badges earned, so none of them moves him when it
+                   gives way to the next. -->
+              <div
+                class="grid h-44 w-full place-items-center transition-opacity duration-200 *:col-start-1 *:row-start-1 {landing
+                  ? 'opacity-0'
+                  : ''}"
+              >
+                {#if revealed}
+                  <div in:fade class="flex flex-col items-center gap-2">
+                    <LevelBadge
+                      level={revealed.level}
+                      tone={revealed.tone}
+                      decorative
+                      class="size-20"
+                    />
+                    <p class="epi-overline text-white/70">Nouveau niveau</p>
+                    <p class="font-heading text-display-xl text-white">
+                      {revealed.level}
+                    </p>
                   </div>
+                {:else if current.kind === 'xp'}
+                  <!-- Keyed: the next amount pops anew, and its bar starts where its
+                       own stretch does rather than running back from the last one. -->
+                  {#key current}
+                    <div class="flex flex-col items-center gap-5">
+                      <XpFloat
+                        amount={current.xp}
+                        label={XP_LABEL[current.moment]}
+                      />
+                      {#if current.bar}
+                        <div class="w-64" aria-hidden="true">
+                          <div
+                            class="h-3 overflow-hidden rounded-full bg-white/15"
+                          >
+                            <div
+                              class="level-fill h-full w-(--progress) rounded-full bg-white"
+                              style:--progress="{Math.round(barRatio * 100)}%"
+                            ></div>
+                          </div>
+                          <div
+                            class="mt-2 flex justify-between epi-overline text-white/70"
+                          >
+                            <span>{current.bar.level}</span>
+                            <span>{current.bar.next}</span>
+                          </div>
+                        </div>
+                      {/if}
+                    </div>
+                  {/key}
+                {:else if current.kind === 'badges'}
+                  <!-- Keyed: a second scene, come with a revalidation, plays anew. -->
+                  {#key current}
+                    <StageBadges scene={current} beat={badgeBeat} {counted} />
+                  {/key}
+                {/if}
+              </div>
+
+              <!-- His joy from the first beat: everything on this stage is good news.
+                   But for the moment a badge's silhouette stands alone: he looks up
+                   at it, and his joy comes back as its sticker lands. -->
+              <div bind:this={duck} class="mt-2 origin-bottom">
+                <EpiDuck
+                  atlas="stage"
+                  pose="front"
+                  {look}
+                  eyes={looksUp ? 'open' : 'joy'}
+                  gaze={LOOKING_UP}
+                  class="h-44 w-29 sm:h-56 sm:w-37"
+                />
+              </div>
+
+              <!-- His line's room, held from the first beat: the line arrives under
+                   him without moving him. Under it, at the end of the badges' scene,
+                   the way to them: the one thing on the stage that is not the way
+                   past a beat, so it alone takes a click of its own. -->
+              <div class="mt-4 flex h-32 w-full flex-col items-center gap-3">
+                {#if line}
+                  <div transition:fade>
+                    <MascotBubble class="max-w-72">{line}</MascotBubble>
+                  </div>
+                {/if}
+                {#if offering}
                   <div
-                    class="mt-2 flex justify-between epi-overline text-white/70"
+                    bind:this={offer}
+                    transition:fade
+                    class="pointer-events-auto"
                   >
-                    <span>{current.bar.level}</span>
-                    <span>{current.bar.next}</span>
+                    <Button variant="overlay" href={collectionHref}>
+                      Voir tous mes badges
+                      <ArrowRight aria-hidden="true" />
+                    </Button>
                   </div>
-                </div>
-              {/if}
+                {/if}
+              </div>
             </div>
-          {/key}
-        {:else if current.kind === 'badges'}
-          <!-- Keyed: a second scene, come with a revalidation, plays anew. -->
-          {#key current}
-            <StageBadges scene={current} beat={badgeBeat} {counted} />
-          {/key}
-        {/if}
-      </div>
 
-      <!-- His joy from the first beat: everything on this stage is good news.
-           But for the moment a badge's silhouette stands alone: he looks up
-           at it, and his joy comes back as its sticker lands. -->
-      <div bind:this={duck} class="mt-2 origin-bottom">
-        <EpiDuck
-          atlas="stage"
-          pose="front"
-          {look}
-          eyes={looksUp ? 'open' : 'joy'}
-          gaze={LOOKING_UP}
-          class="h-44 w-29 sm:h-56 sm:w-37"
-        />
-      </div>
-
-      <!-- His line's room, held from the first beat: the line arrives under
-           him without moving him. Under it, at the end of the badges' scene,
-           the way to them: the one thing on the stage that is not the way
-           past a beat, so it alone takes a click of its own. -->
-      <div class="mt-4 flex h-32 w-full flex-col items-center gap-3">
-        {#if line}
-          <div transition:fade>
-            <MascotBubble class="max-w-72">{line}</MascotBubble>
+            <!-- What a screen reader hears of the scene, inside the dialog,
+                 which is all it reads meanwhile. The header's lane holds the
+                 one live region for what he says there, silent while he is
+                 out of it. -->
+            <p class="sr-only" role="status" aria-live="polite">{spoken}</p>
           </div>
         {/if}
-        {#if offering}
-          <div transition:fade class="pointer-events-auto">
-            <Button variant="overlay" href={collectionHref}>
-              Voir tous mes badges
-              <ArrowRight aria-hidden="true" />
-            </Button>
-          </div>
-        {/if}
-      </div>
-    </div>
-  </div>
-{/if}
-
-<!-- Present only while he is on stage: the header's lane holds the one live
-     region for what he says there, and stays silent meanwhile. -->
-{#if current}
-  <p class="sr-only" role="status" aria-live="polite">{spoken}</p>
-{/if}
+      {/snippet}
+    </DialogPrimitive.Content>
+  </Dialog.Portal>
+</Dialog.Root>
 
 <style>
   /* The amount pouring into the bar (`BAR_FILL_MS`). */

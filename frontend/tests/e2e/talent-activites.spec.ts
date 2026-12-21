@@ -150,6 +150,15 @@ test.describe('un talent inscrit à un événement qui propose une activité', (
     // reload below asserts: nothing is owed any more.
     expect(acks).toBe(1);
     await expect(page.getByText('Activité en cours')).toBeVisible();
+    // His stage holds the keyboard as it holds the pointer (#594): tabbing
+    // through it never reaches the page hidden under its veil.
+    const stage = page.getByRole('dialog', {
+      name: 'Ton canard fête ce que tu as gagné',
+    });
+    for (const key of ['Tab', 'Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      await expect(stage.locator(':focus')).toHaveCount(1);
+    }
     await expect(hero).toContainText('Étape 6 / 10');
 
     // And it is owed once. A second return celebrates nothing, because the
