@@ -38,6 +38,18 @@ test.describe('un talent à qui le canard doit l’annonce de ses badges', () =>
     // went: the count of the collection, which holds exactly these three.
     await expect(onStage).toContainText(`3 nouveaux badges : ${names}.`);
     await expect(onStage).toContainText(/Mon Epidex : 3 sur \d+\./);
+
+    // Escape moves on a beat and never closes his stage, which holds the
+    // keyboard to its end (#594): closed under a scene still drawn, it let
+    // Shift+Tab reach the page beneath its veil.
+    const stage = page.getByRole('dialog', {
+      name: 'Ton canard fête ce que tu as gagné',
+    });
+    await page.keyboard.press('Escape');
+    for (const key of ['Shift+Tab', 'Tab']) {
+      await page.keyboard.press(key);
+      await expect(stage.locator(':focus')).toHaveCount(1);
+    }
     // Each has its moment before his line for the lot, the migration's
     // default: longer than an assertion waits by default.
     await expect(onStage).toContainText('3 nouveaux badges pour ton Epidex', {
