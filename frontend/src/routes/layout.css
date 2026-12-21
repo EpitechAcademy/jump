@@ -268,9 +268,15 @@
   --accent-space-ink: var(--epi-tomorrow-ink);
 }
 
+/* Repeated on the always-dark surfaces inside, for the substitution reason in
+   the ink block: `--ring` names an ink, and declared only on the layout root it
+   froze to the light green, a focus ring at 1.9:1 on EpiDuck's stage (#594). */
 .camper-layout,
 .parent-layout,
-.talent-surface {
+.talent-surface,
+.camper-layout .on-dark,
+.parent-layout .on-dark,
+.talent-surface .on-dark {
   --radius: 0.75rem; /* 12px: controls */
   --radius-surface: 1rem; /* 16px: surfaces. The ceiling. */
   --elevation-card: var(--elevation-raised);
